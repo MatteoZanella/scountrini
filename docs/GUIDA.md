@@ -42,7 +42,7 @@ Nella scheda **Registro** vedi ogni scontrino:
 - Su **Firefox**, alla prima apertura tocca **Abilita**: così gli scontrini salvati sul telefono non vengono cancellati. Se l'hai saltato, lo trovi in _Impostazioni → Il tuo dispositivo_.
 - Su **Firefox per Android** c'è un solo pulsante, **Aggiungi foto**: Firefox poi chiede se usare la fotocamera o i file. Con **Chrome** hai pulsanti separati e puoi scegliere da Google Foto.
 - L'**anno associativo** (dal 1° ottobre al 30 settembre) si calcola dalla data dello scontrino; se archivi in ritardo puoi cambiarlo dal menu _Cartella_.
-- Se compare **"Accesso scaduto"**, tocca **Accedi**: gli scontrini in coda non si perdono.
+- Se compare **"Accedi di nuovo"**, tocca **Accedi**: gli scontrini in coda non si perdono.
 - **"Non hai accesso"**: la cartella non è condivisa con l'account con cui hai fatto l'accesso. Tocca **Richiedi accesso su OneDrive**: si apre la cartella su OneDrive, dove tocchi _Richiedi accesso_ e il proprietario della cartella riceve la richiesta da approvare. Su OneDrive devi risultare con lo stesso indirizzo. Se la cartella è stata condivisa con un altro tuo account, tocca **Cambia account**.
 - Altri consigli (foto, scontrini lunghi, problemi) sono in _Impostazioni → Aiuto_.
 - Errori nei nomi o nelle cartelle si correggono direttamente su OneDrive: l'app serve solo a fotografare e archiviare.

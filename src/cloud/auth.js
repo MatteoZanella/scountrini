@@ -1,14 +1,49 @@
 // Microsoft sign-in with MSAL (authorization code + PKCE, redirect flow).
-// Tokens are cached in localStorage so users stay signed in across launches.
 // Redirect (not popup) is used because popups are unreliable in installed PWAs.
+//
+// The MSAL cache does not outlive the browser session (its encryption key is a
+// session cookie) and SPA refresh tokens expire after 24 hours. So the account
+// is remembered separately, keeping the app set up, and on launch a lost or
+// expired session is renewed once with a prompt=none redirect: Microsoft comes
+// straight back signed in if it still knows the user, otherwise the app asks
+// to sign in. No hidden iframes (ssoSilent): they need third-party cookies.
+// https://learn.microsoft.com/entra/identity-platform/reference-third-party-cookies-spas
 
-import { PublicClientApplication, InteractionRequiredAuthError, BrowserAuthError } from '@azure/msal-browser';
+import {
+  PublicClientApplication,
+  InteractionRequiredAuthError,
+  BrowserAuthError,
+  CacheLookupPolicy,
+} from '@azure/msal-browser';
 import { CONFIG } from '../config.js';
 import { AuthRequiredError, OfflineError } from './errors.js';
 import { authorityFor } from './tenant.js';
 
 let pca = null;
 let loginError = null;
+
+const ACCOUNT_KEY = 'scontrini.account.v1';
+/** sessionStorage flag: the silent sign-in was tried in this session. */
+const SILENT_KEY = 'scontrini.silentSignIn';
+
+/** Last signed-in account ({ name, username, tenantId }), kept across sessions. */
+const remembered = {
+  get() {
+    try {
+      return JSON.parse(localStorage.getItem(ACCOUNT_KEY) || 'null');
+    } catch {
+      return null;
+    }
+  },
+  set(a) {
+    localStorage.setItem(ACCOUNT_KEY, JSON.stringify(a));
+  },
+  clear() {
+    localStorage.removeItem(ACCOUNT_KEY);
+  },
+};
+
+const describe = (a) => ({ name: a.name || a.username, username: a.username, tenantId: a.tenantId });
 
 /** Absolute URL of the app root: must be registered as SPA redirect URI. */
 export function appBaseUrl() {
@@ -40,18 +75,57 @@ export async function initAuth() {
     if (res?.account) pca.setActiveAccount(res.account);
   } catch (e) {
     console.warn('Login redirect failed', e);
-    loginError = e;
+    // A failed silent sign-in is expected: the notice asks to sign in
+    if (!(e instanceof InteractionRequiredAuthError)) loginError = e;
   }
   if (!pca.getActiveAccount()) {
     const [first] = pca.getAllAccounts();
     if (first) pca.setActiveAccount(first);
   }
+  const active = pca.getActiveAccount();
+  if (active) remembered.set(describe(active));
+  if (!active || !(await canRenew(active))) await silentSignIn();
   return getAccount();
 }
 
+/** The cached tokens are valid or renewable without a redirect. */
+async function canRenew(account) {
+  if (!navigator.onLine) return true;
+  try {
+    await pca.acquireTokenSilent({
+      scopes: CONFIG.scopes,
+      account,
+      authority: authorityFor(account.tenantId),
+      // No hidden iframe: it would just time out without third-party cookies
+      cacheLookupPolicy: CacheLookupPolicy.AccessTokenAndRefreshToken,
+    });
+    return true;
+  } catch (e) {
+    return !(e instanceof InteractionRequiredAuthError || e instanceof BrowserAuthError);
+  }
+}
+
+/** Once per session, signs the remembered account back in without any prompt. */
+async function silentSignIn() {
+  if (!remembered.get() || !navigator.onLine || sessionStorage.getItem(SILENT_KEY)) return;
+  sessionStorage.setItem(SILENT_KEY, '1'); // no redirect loop if Microsoft says no
+  try {
+    await reauthenticate({ prompt: 'none' });
+    await new Promise(() => {}); // leaving the page: don't render the app meanwhile
+  } catch (e) {
+    console.warn('Silent sign-in failed', e);
+  }
+}
+
+/** The signed-in account, or the remembered one whose session has expired. */
 export function getAccount() {
   const a = pca?.getActiveAccount();
-  return a ? { name: a.name || a.username, username: a.username, tenantId: a.tenantId } : null;
+  return a ? describe(a) : remembered.get();
+}
+
+/** True when there is a usable session (not just a remembered account). */
+export function isSignedIn() {
+  return Boolean(pca?.getActiveAccount());
 }
 
 /** The error of the sign-in just returned from, if it failed (read once). */
@@ -66,25 +140,28 @@ export function login({ tenantId } = {}) {
   return pca.loginRedirect({ scopes: CONFIG.scopes, prompt: 'select_account', authority: authorityFor(tenantId) });
 }
 
-export function reauthenticate() {
-  const account = pca.getActiveAccount();
+/** Signs the current (or remembered) account in again. */
+export function reauthenticate({ prompt } = {}) {
+  const account = getAccount();
   return pca.acquireTokenRedirect({
     scopes: CONFIG.scopes,
-    account,
+    account: pca.getActiveAccount() || undefined,
     loginHint: account?.username,
+    prompt,
     // Tokens come from the account's organization: only it reaches its folders
     authority: authorityFor(account?.tenantId),
   });
 }
 
 export function logout() {
+  remembered.clear();
   return pca.logoutRedirect({ account: pca.getActiveAccount(), postLogoutRedirectUri: appBaseUrl() });
 }
 
 /** Silent token acquisition; never triggers navigation. */
 export async function getAccessToken() {
   const account = pca?.getActiveAccount();
-  if (!account) throw new AuthRequiredError('Non hai effettuato l’accesso');
+  if (!account) throw new AuthRequiredError(remembered.get() ? undefined : 'Non hai effettuato l’accesso');
   try {
     return (await pca.acquireTokenSilent({ scopes: CONFIG.scopes, account, authority: authorityFor(account.tenantId) }))
       .accessToken;

@@ -4,7 +4,7 @@
 import { settings } from '../core/settings.js';
 import { isAndroid, isIOS, isStandalone } from '../core/device.js';
 import { jobs } from '../storage/db.js';
-import { reauthenticate } from '../cloud/auth.js';
+import { getAccount, reauthenticate } from '../cloud/auth.js';
 import { uploadQueue } from '../cloud/upload-queue.js';
 import { canPromptInstall, installEvents, installHint, promptInstall } from '../pwa.js';
 import { summarize } from './views/log-view.js';
@@ -29,11 +29,12 @@ function renderNotice() {
   let content = null;
   const offerInstall = !isStandalone() && !settings.get('installHintDismissed');
   if (uploadQueue.authBlocked) {
+    const username = getAccount()?.username;
     content = h(
       'div.notice-inner.warn',
       {},
       icon('alert'),
-      h('span', {}, 'Accesso Microsoft scaduto: gli scontrini restano in coda.'),
+      h('span', {}, `Accedi di nuovo${username ? ` come ${username}` : ''} per caricare gli scontrini.`),
       h('button.notice-btn', { type: 'button', onclick: () => reauthenticate() }, 'Accedi'),
     );
   } else if (!navigator.onLine) {

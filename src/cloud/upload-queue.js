@@ -7,7 +7,7 @@
 
 import { jobs } from '../storage/db.js';
 import { settings } from '../core/settings.js';
-import { getAccount } from './auth.js';
+import { getAccount, isSignedIn } from './auth.js';
 import { destination } from './destination.js';
 import { uploadFile } from './graph.js';
 import { AuthRequiredError, NameTakenError, OfflineError, describeError, isAccessDenied } from './errors.js';
@@ -33,6 +33,8 @@ class UploadQueue extends EventTarget {
   authBlocked = false;
 
   async init() {
+    // Remembered account whose session expired: wait for the user to sign in
+    if (getAccount() && !isSignedIn()) this.authBlocked = true;
     // Jobs interrupted mid-upload (app closed) go back to the queue
     for (const j of await jobs.all()) {
       if (j.status === 'uploading') await jobs.update(j.id, { status: 'pending' });
