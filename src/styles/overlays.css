@@ -68,8 +68,18 @@
   overflow: hidden;
 }
 
-#sc-canvas {
-  touch-action: none;
+/* scanic's corner editor; doubled class to beat its injected stylesheet */
+.sc-crop.scanic-corner-editor {
+  position: absolute;
+  inset: 0;
+  /* AGESCI yellow over a dark halo: readable on white paper and on dark tables */
+  --scanic-accent: #fdc500;
+  --scanic-mask: rgb(0 0 0 / 50%);
+  --scanic-edge-width: 3;
+  --scanic-handle-size: 22px;
+  --scanic-handle-ring: 3px;
+  --scanic-handle-shadow: 0 0 0 3px rgb(20 12 36 / 85%);
+  --scanic-handle-active-shadow: 0 0 0 3px rgb(20 12 36 / 85%), 0 8px 22px rgb(0 0 0 / 50%);
 }
 
 #sc-preview {
@@ -77,23 +87,6 @@
   max-height: calc(100% - 32px);
   object-fit: contain;
   box-shadow: 0 6px 30px rgb(0 0 0 / 50%);
-}
-
-.loupe {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  border: 3px solid #fff;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 50%);
-  pointer-events: none;
-}
-
-.loupe.right {
-  left: auto;
-  right: 12px;
 }
 
 .sc-busy {

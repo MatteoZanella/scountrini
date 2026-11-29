@@ -17,7 +17,7 @@ Each person signs in with **their own Microsoft account** (and stays signed in).
 ## Features
 
 - **Capture**: camera, gallery, files, paste (Ctrl/⌘+V) or drag and drop. Several photos per document. Each browser gets only the pickers it can tell apart (e.g. Firefox for Android: one _Aggiungi foto_, as it opens the same chooser for camera and gallery).
-- **Document detection** (jscanify + OpenCV): suggested corners, which you can drag (with a magnifier loupe), rotate, or reset to the full image.
+- **Document detection** (scanic): its DocCornerNet model, loaded in the background at startup; its classical edge detector until the model is ready, or when the model fails or finds nothing confident. Suggested corners, which you can drag (with a magnifier, or with the keyboard) in scanic's corner editor, rotate, or reset to the full image.
 - **Perspective correction** at native resolution.
 - **Enhancement**: shadows and uneven light removed, paper made white, then a contrast slider. Each photo opens at its **Auto** level, which gives every receipt the same ink darkness. Black and white by default (colour available); press and hold the image to compare with the original.
 - **Automatic stitching** of long receipts. ORB features + RANSAC (similarity) + a maximum spanning tree, so photos can be taken in any order. The seam is found with dynamic programming along the line where the photos agree best and where there is _no text_, with a soft blend around it. Photos with nothing in common are placed side by side on black. The result is always a single image.
@@ -206,10 +206,10 @@ Suggestions never overwrite what the user typed. Each rule has a unit test in `t
 
 All dependencies come from npm and are pinned in `package-lock.json`: nothing third-party is copied into `src/`.
 
-- **Bundled by Vite**: MSAL, jscanify (its browser build, `jscanify/client`), the WebP encoder. Tesseract.js is loaded on demand.
+- **Bundled by Vite**: MSAL, scanic, the WebP encoder. Tesseract.js is loaded on demand.
 - **PWA** (vite-plugin-pwa): manifest, icons and favicon (from `public/icon.svg`), and the Workbox service worker with its update prompt.
-- **Served as static files**: OpenCV.js and the Tesseract worker, cores and Italian model, loaded by URL at runtime. vite-plugin-static-copy serves them from `node_modules` (list in `vite.config.js`), so they are cached for offline use and updated by bumping the npm version.
-- **Install scripts**: npm 11 runs only those approved in `allowScripts` in `package.json`. Only esbuild's is approved. jscanify's Node build pulls in the native `canvas` addon, which the browser build never uses, so its build is denied. tesseract.js's script only prints a funding message.
+- **Served as static files**: OpenCV.js, scanic's model and ONNX runtime (`scanic-ml`), and the Tesseract worker, cores and Italian model, loaded by URL at runtime. vite-plugin-static-copy serves them from `node_modules` (list in `vite.config.js`), so they are cached for offline use and updated by bumping the npm version.
+- **Install scripts**: npm 11 runs only those approved in `allowScripts` in `package.json`. Only esbuild's is approved. tesseract.js's script only prints a funding message.
 
 ## Things to know
 

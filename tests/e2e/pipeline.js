@@ -1,6 +1,6 @@
 // Browser-side harness for run-pipeline.mjs
 import { loadOpenCV } from '/src/imaging/opencv.js';
-import { detectCorners } from '/src/imaging/corners.js';
+import { detectCorners, warmUpDetection } from '/src/imaging/corners.js';
 import { warpDocument } from '/src/imaging/perspective.js';
 import { enhance, prepareEnhance, renderEnhanced } from '/src/imaging/enhance.js';
 import { composeDocument } from '/src/imaging/stitch.js';
@@ -128,6 +128,7 @@ async function run() {
   const t0 = performance.now();
   await loadOpenCV();
   results.opencvLoadMs = Math.round(performance.now() - t0);
+  await warmUpDetection(); // the app loads the document model at startup
 
   const receipt = makeReceipt(800, 2600, 1);
 
@@ -143,8 +144,8 @@ async function run() {
     ms: Math.round(performance.now() - t),
   };
 
-  // 1b) Same photo cut through the receipt: the top corners belong on the cut
-  // edge, the bottom ones on the receipt's real corners
+  // 1b) Same photo cut through the receipt: the top corners belong near the
+  // cut edge, the bottom ones on the receipt's real corners
   const cut = crop(photo, 600, photo.height);
   const detCut = await detectCorners(cut);
   const [tl, tr, br, bl] = detCut.corners;
@@ -217,7 +218,7 @@ async function run() {
   step('6)');
   // 6) Final encoding with metadata
   const encoded = await encodeFinal(two.canvas);
-  const blob = embedMetadata(encoded, two.canvas, {
+  const blob = await embedMetadata(encoded, two.canvas, {
     id: 'abcde',
     fileName: 'x.webp',
     date: '2026-11-14',

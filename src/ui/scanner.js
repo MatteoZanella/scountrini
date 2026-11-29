@@ -2,19 +2,18 @@
 // (live preview + intensity slider + color mode; press and hold the image to compare).
 
 import { scaleCanvas } from '../imaging/canvas.js';
-import { detectCorners, insetCorners, rotateCornersCW } from '../imaging/corners.js';
+import { detectCorners, frameCorners, rotateCornersCW } from '../imaging/corners.js';
 import { warpDocument } from '../imaging/perspective.js';
 import { prepareEnhance, renderEnhanced } from '../imaging/enhance.js';
 import { getRotatedSource, renderPage } from '../document/pages.js';
-import { CornerEditor } from './corner-editor.js';
+import { CropEditor } from './crop-editor.js';
 import { $, $$, closeOnBack, show, segmented, toast } from './dom.js';
 
 const root = $('#scanner');
 const els = {
   title: $('#sc-title'),
   sub: $('#sc-sub'),
-  stage: $('#sc-stage'),
-  canvas: $('#sc-canvas'),
+  crop: $('#sc-crop'),
   preview: $('#sc-preview'),
   busy: $('#sc-busy'),
   busyText: $('#sc-busy-text'),
@@ -36,7 +35,7 @@ function setStep(step) {
   session.step = step;
   for (const s of $$('.sc-step', root)) show(s, s.dataset.step === step);
   for (const d of $$('[data-dot]', root)) d.classList.toggle('on', d.dataset.dot === step);
-  show(els.canvas, step === 'crop');
+  show(els.crop, step === 'crop');
   show(els.preview, step === 'enhance');
   show(els.compareHint, step === 'enhance');
   els.title.textContent = step === 'crop' ? 'Ritaglio' : 'Miglioramento';
@@ -133,7 +132,7 @@ const actions = {
     }
   },
   full() {
-    editor.corners = insetCorners(session.rotated.width, session.rotated.height, 0);
+    editor.corners = frameCorners(session.rotated.width, session.rotated.height);
   },
   next: goEnhance,
   back: showCrop,
@@ -205,7 +204,8 @@ function close(result) {
  * @returns {Promise<import('../document/pages.js').Page|null>} null if discarded
  */
 export function openScanner(page, { subtitle = '', detected = true, startAt = 'crop' } = {}) {
-  editor ||= new CornerEditor(els.canvas, $('#sc-loupe'), els.stage);
+  // Enter on a corner: like Avanti, but only when the crop step is idle
+  editor ||= new CropEditor(els.crop, { onConfirm: () => session?.step === 'crop' && els.busy.hidden && goEnhance() });
   return new Promise((resolve) => {
     session = { page: { ...page }, resolve, step: 'crop', releaseBack: closeOnBack(onBack) };
     els.sub.textContent = subtitle;

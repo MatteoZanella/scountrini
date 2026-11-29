@@ -10,6 +10,7 @@ import { initAuth } from './cloud/auth.js';
 import { captureInviteFromUrl } from './cloud/destination.js';
 import { uploadQueue } from './cloud/upload-queue.js';
 import { loadOpenCV } from './imaging/opencv.js';
+import { warmUpDetection } from './imaging/corners.js';
 import { warmUp as warmUpOcr } from './ocr/tesseract.js';
 import { registerServiceWorker } from './pwa.js';
 import { applyTheme } from './ui/theme.js';
@@ -81,10 +82,11 @@ addEventListener('popstate', (e) => {
 });
 
 function preloadHeavyAssets() {
-  // Warm OpenCV (and OCR) in the background so the scanner opens instantly
+  // Warm OpenCV, the document model (and OCR) in the background so the scanner opens instantly
   const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
   idle(() => {
     loadOpenCV().catch(() => {});
+    warmUpDetection();
     if (settings.get('autoOcr')) setTimeout(warmUpOcr, 4000);
   });
 }

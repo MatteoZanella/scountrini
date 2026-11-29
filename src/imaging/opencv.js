@@ -1,11 +1,8 @@
 // Lazy loader for OpenCV.js (≈10 MB, served from /vendor and cached by the
-// service worker) plus the shared jscanify instance that depends on it.
-
-import jscanify from 'jscanify/client';
+// service worker).
 
 const SRC = `${import.meta.env.BASE_URL}vendor/opencv.js`;
 let cvPromise = null;
-let scanner = null;
 
 export function loadOpenCV() {
   if (cvPromise) return cvPromise;
@@ -48,12 +45,6 @@ export function loadOpenCV() {
     document.head.appendChild(s);
   });
   return cvPromise;
-}
-
-export async function getScanner() {
-  await loadOpenCV();
-  scanner ||= new jscanify();
-  return scanner;
 }
 
 /** Runs `fn` and deletes every Mat registered through `track`, even on error. */

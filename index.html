@@ -521,7 +521,7 @@
                 <li>Appoggia lo scontrino su un fondo <b>scuro</b> e uniforme (tavolo, quaderno, zaino).</li>
                 <li>Luce buona e niente ombra del telefono: meglio vicino a una finestra.</li>
                 <li>Inquadra tutto lo scontrino, dritto e senza pieghe: lo ritaglio e lo raddrizzo io.</li>
-                <li>Se gli angoli gialli non sono giusti, trascinali (anche dai lati) prima di andare avanti.</li>
+                <li>Se gli angoli gialli non sono giusti, trascinali prima di andare avanti.</li>
               </ul>
             </details>
             <details class="disclosure">
@@ -606,8 +606,8 @@
         </div>
         <div class="sc-dots" aria-hidden="true"><i data-dot="crop"></i><i data-dot="enhance"></i></div>
       </header>
-      <div class="sc-stage" id="sc-stage">
-        <canvas id="sc-canvas"></canvas>
+      <div class="sc-stage">
+        <div id="sc-crop" class="sc-crop"></div>
         <canvas
           id="sc-preview"
           tabindex="0"
@@ -618,7 +618,6 @@
         <span class="sc-compare-hint" id="sc-compare-hint" aria-hidden="true" hidden
           >Tieni premuto per l’originale</span
         >
-        <canvas id="sc-loupe" class="loupe" width="220" height="220" hidden></canvas>
         <div class="sc-busy" id="sc-busy" hidden>
           <span class="spinner light"></span><span id="sc-busy-text">Elaborazione…</span>
         </div>

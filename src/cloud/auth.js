@@ -65,13 +65,14 @@ export async function initAuth() {
       authority: authorityFor(),
       redirectUri: appBaseUrl(),
       postLogoutRedirectUri: appBaseUrl(),
-      navigateToLoginRequestUrl: false,
     },
     cache: { cacheLocation: 'localStorage' },
   });
   await pca.initialize();
   try {
-    const res = await pca.handleRedirectPromise();
+    // The app page itself takes the sign-in response, so no MSAL redirect
+    // bridge page is needed (that is only for popups and hidden iframes)
+    const res = await pca.handleRedirectPromise({ navigateToLoginRequestUrl: false });
     if (res?.account) pca.setActiveAccount(res.account);
   } catch (e) {
     console.warn('Login redirect failed', e);
@@ -88,17 +89,21 @@ export async function initAuth() {
   return getAccount();
 }
 
+/** Cached token, renewed with the refresh token if needed; never navigates. */
+const silentToken = (account) =>
+  pca.acquireTokenSilent({
+    scopes: CONFIG.scopes,
+    account,
+    authority: authorityFor(account.tenantId),
+    // No hidden iframe: it needs third-party cookies (and a bridge page)
+    cacheLookupPolicy: CacheLookupPolicy.AccessTokenAndRefreshToken,
+  });
+
 /** The cached tokens are valid or renewable without a redirect. */
 async function canRenew(account) {
   if (!navigator.onLine) return true;
   try {
-    await pca.acquireTokenSilent({
-      scopes: CONFIG.scopes,
-      account,
-      authority: authorityFor(account.tenantId),
-      // No hidden iframe: it would just time out without third-party cookies
-      cacheLookupPolicy: CacheLookupPolicy.AccessTokenAndRefreshToken,
-    });
+    await silentToken(account);
     return true;
   } catch (e) {
     return !(e instanceof InteractionRequiredAuthError || e instanceof BrowserAuthError);
@@ -163,8 +168,7 @@ export async function getAccessToken() {
   const account = pca?.getActiveAccount();
   if (!account) throw new AuthRequiredError(remembered.get() ? undefined : 'Non hai effettuato l’accesso');
   try {
-    return (await pca.acquireTokenSilent({ scopes: CONFIG.scopes, account, authority: authorityFor(account.tenantId) }))
-      .accessToken;
+    return (await silentToken(account)).accessToken;
   } catch (e) {
     if (!navigator.onLine) throw new OfflineError();
     if (e instanceof InteractionRequiredAuthError || e instanceof BrowserAuthError) throw new AuthRequiredError();
