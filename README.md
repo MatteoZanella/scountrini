@@ -171,7 +171,8 @@ src/
   ocr/                     Tesseract wrapper + receipt parser (date/merchant/total/P.IVA)
   document/                pages (photo → crop → enhance) and archiving into a job
   ui/                      views/ (setup, composer, log, settings), scanner, corner editor, viewer,
-                           status bar, device checklist, access request, paste/drop intake, dialogs
+                           status bar, device checklist, access request, photo picker, paste/drop
+                           intake, dialogs
   styles/                  tokens (light/dark), base, components, layout, views, overlays
   sw/sw.js                 service worker (Workbox: precache + offline)
 public/icon.svg            app icon: every PNG/ICO size is generated from it at build

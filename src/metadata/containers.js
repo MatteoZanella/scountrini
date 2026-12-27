@@ -2,6 +2,17 @@
 
 const enc = new TextEncoder();
 
+/** Joins byte arrays into one. */
+function concat(parts) {
+  const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
 // --------------------------------------------------------------------------
 // Embedding into the containers
 // --------------------------------------------------------------------------
@@ -56,16 +67,8 @@ export function muxWebp(webp, { width, height, exif, xmp }) {
   if (exif) parts.push(riffChunk('EXIF', exif));
   if (xmp) parts.push(riffChunk('XMP ', enc.encode(xmp)));
 
-  const bodyLen = parts.reduce((s, p) => s + p.length, 0);
-  const out = new Uint8Array(12 + bodyLen);
-  out.set(enc.encode('RIFF'));
-  new DataView(out.buffer).setUint32(4, 4 + bodyLen, true);
-  out.set(enc.encode('WEBP'), 8);
-  let p = 12;
-  for (const part of parts) {
-    out.set(part, p);
-    p += part.length;
-  }
+  const out = concat([enc.encode('RIFF\0\0\0\0WEBP'), ...parts]);
+  new DataView(out.buffer).setUint32(4, out.length - 8, true);
   return out;
 }
 
@@ -83,34 +86,17 @@ export function muxJpeg(jpeg, { exif, xmp }) {
     return s;
   };
   if (exif && exif.length < 65000) {
-    const p = new Uint8Array(6 + exif.length);
-    p.set(enc.encode('Exif\0\0'));
-    p.set(exif, 6);
-    segs.push(app1(p));
+    segs.push(app1(concat([enc.encode('Exif\0\0'), exif])));
   }
   if (xmp) {
     const x = enc.encode(xmp);
     const ns = enc.encode('http://ns.adobe.com/xap/1.0/\0');
-    if (x.length + ns.length < 65000) {
-      const p = new Uint8Array(ns.length + x.length);
-      p.set(ns);
-      p.set(x, ns.length);
-      segs.push(app1(p));
-    }
+    if (x.length + ns.length < 65000) segs.push(app1(concat([ns, x])));
   }
   // Skip SOI and the APP0 (JFIF) segment, if any
   let off = 2;
   if (b[2] === 0xff && b[3] === 0xe0) off = 4 + ((b[4] << 8) | b[5]);
-  const total = off + segs.reduce((s, x) => s + x.length, 0) + (b.length - off);
-  const out = new Uint8Array(total);
-  out.set(b.subarray(0, off));
-  let p = off;
-  for (const s of segs) {
-    out.set(s, p);
-    p += s.length;
-  }
-  out.set(b.subarray(off), p);
-  return out;
+  return concat([b.subarray(0, off), ...segs, b.subarray(off)]);
 }
 
 // --------------------------------------------------------------------------
@@ -129,13 +115,7 @@ export function stripJpegMetadata(jpeg) {
     off = end;
   }
   keep.push(b.subarray(off)); // start of scan onwards: the compressed image
-  const out = new Uint8Array(keep.reduce((s, k) => s + k.length, 0));
-  let p = 0;
-  for (const k of keep) {
-    out.set(k, p);
-    p += k.length;
-  }
-  return out;
+  return concat(keep);
 }
 
 /**
@@ -153,13 +133,7 @@ export function imageData(bytes, mime) {
     if (!META_CHUNKS.has(fourcc(b, off))) parts.push(b.subarray(off, off + 8 + size));
     off += 8 + size + (size & 1);
   }
-  const out = new Uint8Array(parts.reduce((s, x) => s + x.length, 0));
-  let p = 0;
-  for (const x of parts) {
-    out.set(x, p);
-    p += x.length;
-  }
-  return out;
+  return concat(parts);
 }
 
 /** True when both files carry the same image data. */

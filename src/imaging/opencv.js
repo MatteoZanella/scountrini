@@ -2,47 +2,42 @@
 // service worker).
 
 const SRC = `${import.meta.env.BASE_URL}vendor/opencv.js`;
+const START_TIMEOUT_MS = 60_000; // compiling the WebAssembly takes a while on old phones
 let cvPromise = null;
 
+async function startOpenCV() {
+  const script = document.createElement('script');
+  script.src = SRC;
+  let timer;
+  try {
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('OpenCV non si avvia: riprova')), START_TIMEOUT_MS);
+    });
+    const ready =
+      window.cv ||
+      new Promise((resolve, reject) => {
+        script.onload = () => resolve(window.cv);
+        script.onerror = () => reject(new Error('Impossibile caricare OpenCV: serve la rete al primo utilizzo'));
+        document.head.append(script);
+      });
+    // The script leaves a promise of the module in window.cv; OpenCV's own
+    // helpers (imread, imshow…) then expect the module itself there
+    const cv = await Promise.race([ready, timeout]);
+    if (!cv?.Mat) throw new Error('OpenCV non disponibile');
+    window.cv = cv;
+    return cv;
+  } finally {
+    clearTimeout(timer);
+    script.remove();
+  }
+}
+
+/** Resolves to the OpenCV module. After a failure, the next call tries again. */
 export function loadOpenCV() {
-  if (cvPromise) return cvPromise;
-  cvPromise = new Promise((resolve, reject) => {
-    let settled = false;
-    const ready = () => {
-      if (settled) return;
-      settled = true;
-      // The Emscripten module is a thenable resolving to itself: resolving a
-      // promise with it would loop forever. Drop `then` once it is ready.
-      if (typeof window.cv.then === 'function') delete window.cv.then;
-      resolve(window.cv);
-    };
-    const waitRuntime = () => {
-      const cv = window.cv;
-      if (!cv) return reject(new Error('OpenCV non disponibile'));
-      if (cv.Mat) return ready();
-      // Never `await cv`: the Emscripten module is a thenable that resolves to
-      // itself, which would loop forever.
-      if (typeof cv.then === 'function') {
-        cv.then((mod) => {
-          window.cv = mod;
-          ready();
-        });
-      } else {
-        cv.onRuntimeInitialized = ready;
-      }
-      const poll = setInterval(() => window.cv?.Mat && (clearInterval(poll), ready()), 250);
-      setTimeout(() => clearInterval(poll), 90_000);
-    };
-    if (window.cv) return waitRuntime();
-    const s = document.createElement('script');
-    s.src = SRC;
-    s.async = true;
-    s.onload = waitRuntime;
-    s.onerror = () => {
-      cvPromise = null;
-      reject(new Error('Impossibile caricare OpenCV: serve la rete al primo utilizzo'));
-    };
-    document.head.appendChild(s);
+  cvPromise ??= startOpenCV().catch((e) => {
+    window.cv = undefined;
+    cvPromise = null;
+    throw e;
   });
   return cvPromise;
 }

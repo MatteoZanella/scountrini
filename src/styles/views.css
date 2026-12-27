@@ -592,11 +592,6 @@ body[data-view='new'] .toasts {
   margin-bottom: 0;
 }
 
-.label output {
-  float: right;
-  color: var(--accent);
-}
-
 /* ================= Settings: device checklist ================= */
 .check-summary {
   font-size: 0.8rem;

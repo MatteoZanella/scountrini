@@ -4,7 +4,9 @@
 import { h, icon } from './dom.js';
 import { isPdfFile } from '../pdf/read.js';
 
-const isAccepted = (f) => f && (f.type.startsWith('image/') || isPdfFile(f));
+/** Images and PDFs. By extension too: some browsers give HEIC photos no type. */
+export const isAcceptedFile = (f) =>
+  f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(f.name || '') || isPdfFile(f);
 const isEditable = (el) =>
   el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
@@ -27,7 +29,7 @@ export async function readClipboardImages() {
   return files;
 }
 
-const acceptedFiles = (dataTransfer) => [...(dataTransfer?.files || [])].filter(isAccepted);
+const acceptedFiles = (dataTransfer) => [...(dataTransfer?.files || [])].filter(isAcceptedFile);
 const carriesFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
 
 /**

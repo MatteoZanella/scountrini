@@ -41,7 +41,6 @@ const req2p = (r) => new Promise((res, rej) => ((r.onsuccess = () => res(r.resul
 // ---- Jobs (coda + registro) ----
 export const jobs = {
   put: (job) => tx('jobs', 'readwrite', (s) => s.put(job)),
-  get: (id) => tx('jobs', 'readonly', (s) => req2p(s.get(id))),
   delete: (id) => tx('jobs', 'readwrite', (s) => s.delete(id)),
   async all() {
     const list = await tx('jobs', 'readonly', (s) => req2p(s.getAll()));

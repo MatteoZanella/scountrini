@@ -29,7 +29,7 @@ function connectionAllowed() {
 
 class UploadQueue extends EventTarget {
   #running = false;
-  #again = false;
+  #again = null; // { force } of the run asked for while another was going
   authBlocked = false;
 
   async init() {
@@ -59,7 +59,7 @@ class UploadQueue extends EventTarget {
   async kick(force = false) {
     if (force) this.authBlocked = false;
     if (this.#running) {
-      this.#again = true;
+      this.#again = { force: force || Boolean(this.#again?.force) };
       return;
     }
     this.#running = true;
@@ -79,8 +79,9 @@ class UploadQueue extends EventTarget {
     } finally {
       this.#running = false;
       if (this.#again) {
-        this.#again = false;
-        setTimeout(() => this.kick(), 500);
+        const { force: forceNext } = this.#again;
+        this.#again = null;
+        setTimeout(() => this.kick(forceNext), 500);
       }
     }
   }

@@ -5,7 +5,6 @@
 // while the camera app is open.
 
 import { LIMITS } from '../../config.js';
-import { isAndroid, isFirefoxAndroid } from '../../core/device.js';
 import { associativeYear, formatDateIT, toISODate, yearOptions, parseISODate } from '../../core/dates.js';
 import { debounce, normalizeAmount } from '../../core/format.js';
 import { settings } from '../../core/settings.js';
@@ -24,12 +23,12 @@ import { recognize } from '../../ocr/tesseract.js';
 import { extractDateTime, extractMerchant, extractTotal, extractVat } from '../../ocr/receipt-parser.js';
 import { openScanner } from '../scanner.js';
 import { attachMerchantAutocomplete } from '../merchant-autocomplete.js';
-import { canReadClipboardImages, initPhotoIntake, readClipboardImages } from '../photo-intake.js';
-import { canUseWebcam, captureFromWebcam, hasSystemCamera } from '../webcam.js';
+import { initPhotoIntake, isAcceptedFile } from '../photo-intake.js';
+import { chooseSource, initPhotoPicker } from '../photo-picker.js';
 import { openViewer } from '../viewer.js';
 import { withBusy } from '../busy.js';
 import { askAgainOnSave } from '../storage-protection.js';
-import { $, h, icon, show, toast, confirmDialog, openDialog, segmented, objectUrlSlot } from '../dom.js';
+import { $, h, icon, show, toast, confirmDialog, segmented, objectUrlSlot } from '../dom.js';
 
 const els = {
   empty: $('#empty-state'),
@@ -51,9 +50,6 @@ const els = {
   amountHint: $('#amount-hint'),
   notes: $('#f-notes'),
   save: $('#btn-save'),
-  camera: $('#in-camera'),
-  gallery: $('#in-gallery'),
-  files: $('#in-files'),
 };
 
 const freshForm = () => ({
@@ -72,9 +68,9 @@ const state = {
   form: freshForm(),
   gps: null,
   suggestions: {},
-  composite: null, // see document/compose.js, plus { version }
-  composing: null, // Promise of the running composition
-  version: 0,
+  composite: null, // see document/compose.js; null while it does not match the pages
+  composing: null, // Promise of the composition of the current pages, once started
+  version: 0, // goes up at every change of the pages
 };
 
 const previewUrl = objectUrlSlot();
@@ -229,25 +225,43 @@ function renderAll() {
 // --------------------------------------------------------------------------
 // Composition (stitching) and preview
 // --------------------------------------------------------------------------
-const recompose = debounce(() => {
+const composeSoon = debounce(() => {
   state.composing = runComposition();
 }, 250);
 
+/** Drops the current composite: it no longer matches the pages. */
+function invalidateComposite() {
+  composeSoon.cancel();
+  state.version++;
+  state.composite = null;
+  state.composing = null;
+}
+
+/** To be called after every change of the pages. */
+function recompose() {
+  invalidateComposite();
+  composeSoon();
+}
+
 async function runComposition() {
-  const version = ++state.version;
-  if (!state.pages.length) return;
+  const { version } = state;
   show(els.previewBusy, true);
   els.previewBusyText.textContent = state.pages.length > 1 ? 'Unione delle pagine…' : 'Anteprima…';
   try {
-    const result = await composePages(state.pages, (msg) => (els.previewBusyText.textContent = msg));
+    const result = await composePages(state.pages, (msg) => {
+      if (version === state.version) els.previewBusyText.textContent = msg;
+    });
     if (version !== state.version) return;
-    state.composite = { ...result, version };
+    state.composite = result;
     const preview = await canvasToBlob(scaleCanvas(result.canvas, 1600), 'image/jpeg', 0.85);
+    if (version !== state.version) return;
     els.previewImg.src = previewUrl.set(preview);
     els.composeInfo.textContent = composeMessage(result);
   } catch (e) {
     console.error(e);
-    if (version === state.version) els.composeInfo.textContent = 'Anteprima non disponibile';
+    if (version !== state.version) return;
+    state.composing = null; // saving tries again
+    els.composeInfo.textContent = 'Anteprima non disponibile';
   } finally {
     if (version === state.version) show(els.previewBusy, false);
   }
@@ -259,12 +273,10 @@ function composeMessage(composite) {
   return text.charAt(0).toUpperCase() + text.slice(1) + '.';
 }
 
+/** The composite of the current pages; null if it cannot be made. */
 async function ensureComposite() {
-  recompose.cancel();
-  if (!state.composite || state.composite.version !== state.version) {
-    state.composing = runComposition();
-  }
-  await state.composing;
+  composeSoon.cancel();
+  if (!state.composite) await (state.composing ??= runComposition());
   return state.composite;
 }
 
@@ -311,80 +323,11 @@ function applySuggestions() {
 // --------------------------------------------------------------------------
 // Photos
 // --------------------------------------------------------------------------
-async function pick(kind) {
-  if (state.pages.length >= LIMITS.maxPagesPerDocument) {
-    toast(`Massimo ${LIMITS.maxPagesPerDocument} foto o PDF per documento`, { type: 'warn' });
-    return;
-  }
-  // Desktop browsers ignore `capture`: there the webcam stands in
-  if (kind === 'camera' && !hasSystemCamera() && canUseWebcam()) {
-    const file = await captureFromWebcam();
-    if (file) addPhotos([file], 'camera');
-    return;
-  }
-  const input = kind === 'files' ? els.files : kind === 'camera' ? els.camera : els.gallery;
-  input.value = '';
-  input.click();
-}
-
-/**
- * Labels of the picker buttons this browser can tell apart (null: not shown).
- * - Android (Chrome, Samsung…): camera app, photo picker (Google Foto…), files.
- * - Firefox for Android ignores `capture` and has no photo picker: every image
- *   input opens the same chooser (camera or files), so a single button.
- * - iOS: camera app; the image input's menu offers Photos and Files.
- * - Desktop: webcam; one file dialog.
- */
-function photoSources() {
-  if (isFirefoxAndroid()) return { camera: null, gallery: 'Aggiungi foto', files: null };
-  if (isAndroid()) return { camera: 'Scatta foto', gallery: 'Galleria', files: 'File' };
-  if (hasSystemCamera()) return { camera: 'Scatta foto', gallery: 'Galleria', files: null };
-  return { camera: 'Scatta foto', gallery: 'Scegli file', files: null };
-}
-
-/** One "+" for further photos; the source is picked in a small sheet. */
-async function chooseSource() {
-  const row = (value, iconName, label) =>
-    label && h('button.action-row', { value }, icon(iconName), h('span', {}, h('b', {}, label)));
-  const { camera, gallery, files } = photoSources();
-  // Only one way in: open it straight away
-  if (!camera && !files && !canReadClipboardImages()) return pick('gallery');
-  const body = h(
-    'div.action-list',
-    {},
-    row('camera', 'camera', camera),
-    row('gallery', 'image', gallery),
-    row('files', 'folder', files),
-    canReadClipboardImages() && row('paste', 'paste', 'Incolla'),
-  );
-  const choice = await openDialog({ title: 'Aggiungi foto o PDF', body, ok: null });
-  if (choice === 'paste') pasteFromClipboard();
-  else if (choice === 'camera' || choice === 'gallery' || choice === 'files') pick(choice);
-}
-
-async function pasteFromClipboard() {
-  if (state.pages.length >= LIMITS.maxPagesPerDocument) {
-    toast(`Massimo ${LIMITS.maxPagesPerDocument} foto o PDF per documento`, { type: 'warn' });
-    return;
-  }
-  let files;
-  try {
-    files = await readClipboardImages();
-  } catch (e) {
-    console.warn('Clipboard read failed', e);
-    toast(
-      e.name === 'NotAllowedError'
-        ? 'Il browser non ha permesso di leggere gli appunti'
-        : 'Non riesco a leggere gli appunti: prova con Ctrl+V',
-      { type: 'warn' },
-    );
-    return;
-  }
-  if (!files.length) {
-    toast('Negli appunti non c’è una foto: copiane una e riprova', { type: 'warn' });
-    return;
-  }
-  addPhotos(files, 'clipboard');
+/** True if the document can take more photos or PDFs; tells the user if not. */
+function hasRoom() {
+  if (state.pages.length < LIMITS.maxPagesPerDocument) return true;
+  toast(`Massimo ${LIMITS.maxPagesPerDocument} foto o PDF per documento`, { type: 'warn' });
+  return false;
 }
 
 /** Photos are accepted from paste/drop only on this view, with nothing else open. */
@@ -418,12 +361,10 @@ function defaultDateFromPhoto(page) {
 
 let importing = false;
 
-const isImageFile = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(f.name || '');
-
 async function addPhotos(files, origin) {
   const picked = [...files];
   // The "File" input has no accept (so the file manager lists everything)
-  const accepted = picked.filter((f) => isImageFile(f) || isPdfFile(f));
+  const accepted = picked.filter(isAcceptedFile);
   if (picked.length && !accepted.length) {
     toast('Scegli una foto (JPG, PNG, WebP, HEIC) o un PDF', { type: 'warn' });
     return;
@@ -534,8 +475,8 @@ function resetDocument() {
   state.form = freshForm();
   state.gps = null;
   state.suggestions = {};
-  state.composite = null;
-  state.version++;
+  invalidateComposite();
+  show(els.previewBusy, false);
   els.previewImg.removeAttribute('src');
   previewUrl.set(null);
   els.composeInfo.textContent = '';
@@ -549,6 +490,15 @@ function resetDocument() {
 function onFormChange() {
   persist();
   renderDerived();
+}
+
+/** Copies a field into the form; once touched, OCR no longer fills it. */
+function bindField(name, event) {
+  els[name].addEventListener(event, () => {
+    state.form[name] = els[name].value;
+    state.form.touched[name] = true;
+    onFormChange();
+  });
 }
 
 function validate() {
@@ -613,61 +563,22 @@ async function save() {
 // Wiring
 // --------------------------------------------------------------------------
 export function initComposer() {
-  const { camera, gallery, files } = photoSources();
-  // Chrome on Android opens its photo picker only for images: PDFs go through "File"
-  if (!isAndroid() || isFirefoxAndroid()) els.gallery.accept = 'image/*,application/pdf';
-  show($('[data-act="camera"]'), Boolean(camera));
-  $('[data-act="gallery"]').classList.toggle('primary', !camera);
-  $('[data-act="gallery"] span').textContent = gallery;
-  show($('[data-act="files"]'), Boolean(files));
-  document.addEventListener('click', (e) => {
-    const act = e.target.closest('[data-act]')?.dataset.act;
-    if (act === 'camera' || act === 'gallery' || act === 'files') pick(act);
-    if (act === 'paste') pasteFromClipboard();
-  });
-  // Pasting a copied image is a desktop path: on phones it crowded the actions
-  // and the clipboard rarely holds an image (the sheet still offers it).
-  show($('[data-act="paste"]'), canReadClipboardImages() && !matchMedia('(pointer: coarse)').matches);
+  initPhotoPicker({ hasRoom, onFiles: addPhotos });
   initPhotoIntake({ isActive: acceptsPhotos, onFiles: addPhotos });
-  els.camera.addEventListener('change', () => addPhotos(els.camera.files, 'camera'));
-  els.gallery.addEventListener('change', () => addPhotos(els.gallery.files, 'gallery'));
-  els.files.addEventListener('change', () => addPhotos(els.files.files, 'files'));
 
-  els.time.addEventListener('change', () => {
-    state.form.time = els.time.value;
-    state.form.touched.time = true;
-    onFormChange();
-  });
-  els.date.addEventListener('change', () => {
-    state.form.date = els.date.value;
-    state.form.touched.date = true;
-    renderYearOptions();
-    onFormChange();
-  });
-  attachMerchantAutocomplete(els.merchant, () => settings.get('merchants'));
-  els.merchant.addEventListener('input', () => {
-    state.form.merchant = els.merchant.value;
-    state.form.touched.merchant = true;
-    onFormChange();
-  });
-  els.amount.addEventListener('input', () => {
-    state.form.amount = els.amount.value;
-    state.form.touched.amount = true;
-    onFormChange();
-  });
+  bindField('date', 'change');
+  bindField('time', 'change');
+  bindField('merchant', 'input');
+  bindField('year', 'change');
+  bindField('amount', 'input');
+  bindField('notes', 'input');
+  els.date.addEventListener('change', renderYearOptions);
   els.amount.addEventListener('blur', () => {
     const n = normalizeAmount(els.amount.value);
     if (n) els.amount.value = state.form.amount = n;
     onFormChange();
   });
-  els.notes.addEventListener('input', () => {
-    state.form.notes = els.notes.value;
-    onFormChange();
-  });
-  els.year.addEventListener('change', () => {
-    state.form.year = els.year.value;
-    onFormChange();
-  });
+  attachMerchantAutocomplete(els.merchant, () => settings.get('merchants'));
   $('#doc-form').addEventListener('submit', (e) => e.preventDefault());
   els.save.addEventListener('click', save);
   $('#btn-discard').addEventListener('click', async () => {
@@ -693,8 +604,6 @@ export function initComposer() {
 
 /** Refreshes things that depend on settings/destination (called on view enter). */
 export function refreshComposer() {
-  if (!state.pages.length && !state.form.touched.branca) {
-    state.form.branca = settings.get('branca') || state.form.branca;
-  }
+  if (!state.pages.length) state.form.branca = settings.get('branca') || state.form.branca;
   renderForm();
 }

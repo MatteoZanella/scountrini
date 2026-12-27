@@ -34,6 +34,14 @@ const S = {
   angle: (T) => Math.atan2(T.ai, T.ar),
 };
 
+/** Bounding box of a w×h photo after `map` moves its corners. */
+function boundsOf(w, h, map) {
+  const corners = [map(0, 0), map(w, 0), map(w, h), map(0, h)];
+  const xs = corners.map((p) => p[0]);
+  const ys = corners.map((p) => p[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
 // --------------------------------------------------------------------------
 // Keypoints
 // --------------------------------------------------------------------------
@@ -214,17 +222,10 @@ function matchPair(cv, fi, fj) {
   }
   if (Math.hypot(x1 - x0, y1 - y0) < 0.2 * Math.min(fj.w, fj.h)) return null;
   // Photo j, transformed, must really overlap photo i
-  const c = [
-    [0, 0],
-    [fj.w, 0],
-    [fj.w, fj.h],
-    [0, fj.h],
-  ].map(([x, y]) => S.apply(r.T, x, y));
-  const bx0 = Math.max(0, Math.min(...c.map((p) => p[0])));
-  const by0 = Math.max(0, Math.min(...c.map((p) => p[1])));
-  const bx1 = Math.min(fi.w, Math.max(...c.map((p) => p[0])));
-  const by1 = Math.min(fi.h, Math.max(...c.map((p) => p[1])));
-  const ov = Math.max(0, bx1 - bx0) * Math.max(0, by1 - by0);
+  const b = boundsOf(fj.w, fj.h, (x, y) => S.apply(r.T, x, y));
+  const overlapW = Math.min(fi.w, b.x1) - Math.max(0, b.x0);
+  const overlapH = Math.min(fi.h, b.y1) - Math.max(0, b.y0);
+  const ov = Math.max(0, overlapW) * Math.max(0, overlapH);
   if (ov < 0.02 * Math.min(fi.w * fi.h, fj.w * fj.h)) return null;
   return { T: r.T, inliers: inl, matches: n };
 }
@@ -239,141 +240,140 @@ function toCanvasMatrix(T, k, ox, oy) {
 }
 const applyM = (M, x, y) => [M.a * x + M.c * y + M.e, M.b * x + M.d * y + M.f];
 
+/**
+ * Pixels both photos cover, and their bounding box; null if there are none.
+ * `e` and `c` are the RGBA pixels of the mosaic and of the new photo, w×h.
+ */
+function findOverlap(e, c, w, h) {
+  const both = new Uint8Array(w * h);
+  let x0 = w,
+    y0 = h,
+    x1 = -1,
+    y1 = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (e[i * 4 + 3] >= 250 && c[i * 4 + 3] >= 250) {
+        both[i] = 1;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  return x1 < 0 ? null : { both, x0, y0, x1, y1 };
+}
+
+/**
+ * Cost of cutting at each overlap pixel (u along the seam, v across it):
+ * difference between the photos + ink + closeness to the edges.
+ */
+function seamCost(e, c, both, U, V, indexOf) {
+  const MARGIN = 12;
+  const cost = new Float32Array(U * V);
+  for (let u = 0; u < U; u++) {
+    let first = -1,
+      last = -1;
+    for (let v = 0; v < V; v++) {
+      if (both[indexOf(u, v)]) {
+        if (first < 0) first = v;
+        last = v;
+      }
+    }
+    for (let v = 0; v < V; v++) {
+      const i = indexOf(u, v);
+      let k = 700;
+      if (both[i]) {
+        const lE = lumAt(e, i * 4);
+        const lC = lumAt(c, i * 4);
+        k = Math.abs(lE - lC) * 1.5 + Math.max(0, 215 - Math.min(lE, lC)) * 0.6;
+        if (v - first < MARGIN || last - v < MARGIN) k += 180;
+      }
+      cost[u * V + v] = k;
+    }
+  }
+  return cost;
+}
+
+/** Dynamic programming: the v of the cheapest path for each u, in steps of ±1. */
+function cheapestPath(cost, U, V) {
+  const acc = new Float32Array(U * V);
+  const back = new Int8Array(U * V);
+  acc.set(cost.subarray(0, V), 0);
+  for (let u = 1; u < U; u++) {
+    const pr = (u - 1) * V;
+    const cr = u * V;
+    for (let v = 0; v < V; v++) {
+      let best = acc[pr + v],
+        step = 0;
+      if (v > 0 && acc[pr + v - 1] < best) {
+        best = acc[pr + v - 1];
+        step = -1;
+      }
+      if (v < V - 1 && acc[pr + v + 1] < best) {
+        best = acc[pr + v + 1];
+        step = 1;
+      }
+      acc[cr + v] = best + cost[cr + v];
+      back[cr + v] = step;
+    }
+  }
+  const lastRow = acc.subarray((U - 1) * V);
+  let v = 0;
+  for (let t = 1; t < V; t++) if (lastRow[t] < lastRow[v]) v = t;
+  const path = new Int32Array(U);
+  for (let u = U - 1; u >= 0; u--) {
+    path[u] = v;
+    v += back[u * V + v];
+  }
+  return path;
+}
+
+/**
+ * Seam between the mosaic and the new photo, whose centre lies (dx, dy) from
+ * its neighbour's. Returns the signed distance from the seam of an overlap
+ * pixel, positive on the new photo's side.
+ */
+function findSeam(e, c, w, overlap, dx, dy) {
+  const { both, x0, y0, x1, y1 } = overlap;
+  const horizontal = Math.abs(dy) >= Math.abs(dx);
+  const sign = (horizontal ? dy : dx) >= 0 ? 1 : -1;
+  const [U, V] = horizontal ? [x1 - x0 + 1, y1 - y0 + 1] : [y1 - y0 + 1, x1 - x0 + 1];
+  const indexOf = horizontal ? (u, v) => (y0 + v) * w + x0 + u : (u, v) => (y0 + u) * w + x0 + v;
+  const seam = cheapestPath(seamCost(e, c, both, U, V, indexOf), U, V);
+  return horizontal ? (x, y) => (y - y0 - seam[x - x0]) * sign : (x, y) => (x - x0 - seam[y - y0]) * sign;
+}
+
+/** Draws `img`, placed by the matrix `M`, over the W×H mosaic, joined along the best seam. */
 function blendInto(ctx, W, H, img, M, childCenter, parentCenter) {
-  const pts = [
-    [0, 0],
-    [img.width, 0],
-    [img.width, img.height],
-    [0, img.height],
-  ].map(([x, y]) => applyM(M, x, y));
-  const x0 = Math.max(0, Math.floor(Math.min(...pts.map((p) => p[0]))));
-  const y0 = Math.max(0, Math.floor(Math.min(...pts.map((p) => p[1]))));
-  const x1 = Math.min(W, Math.ceil(Math.max(...pts.map((p) => p[0]))));
-  const y1 = Math.min(H, Math.ceil(Math.max(...pts.map((p) => p[1]))));
-  const rw = x1 - x0;
-  const rh = y1 - y0;
+  const box = boundsOf(img.width, img.height, (x, y) => applyM(M, x, y));
+  const x0 = Math.max(0, Math.floor(box.x0));
+  const y0 = Math.max(0, Math.floor(box.y0));
+  const rw = Math.min(W, Math.ceil(box.x1)) - x0;
+  const rh = Math.min(H, Math.ceil(box.y1)) - y0;
   if (rw <= 0 || rh <= 0) return;
 
   const E = ctx.getImageData(x0, y0, rw, rh);
-  const tmp = createCanvas(rw, rh);
-  const tctx = ctx2d(tmp);
+  const tctx = ctx2d(createCanvas(rw, rh));
   tctx.setTransform(M.a, M.b, M.c, M.d, M.e - x0, M.f - y0);
   tctx.drawImage(img, 0, 0);
   const e = E.data;
   const c = tctx.getImageData(0, 0, rw, rh).data;
-  const N = rw * rh;
 
-  // Overlap mask
-  const both = new Uint8Array(N);
-  let bx0 = rw,
-    by0 = rh,
-    bx1 = -1,
-    by1 = -1;
-  for (let y = 0; y < rh; y++) {
-    for (let x = 0; x < rw; x++) {
-      const i = y * rw + x;
-      if (e[i * 4 + 3] >= 250 && c[i * 4 + 3] >= 250) {
-        both[i] = 1;
-        if (x < bx0) bx0 = x;
-        if (x > bx1) bx1 = x;
-        if (y < by0) by0 = y;
-        if (y > by1) by1 = y;
-      }
-    }
-  }
+  const overlap = findOverlap(e, c, rw, rh);
+  const [dx, dy] = [childCenter[0] - parentCenter[0], childCenter[1] - parentCenter[1]];
+  const fromSeam = overlap && findSeam(e, c, rw, overlap, dx, dy);
 
-  let seam = null,
-    horizontal = true,
-    sign = 1,
-    U,
-    V;
-  if (bx1 >= 0) {
-    const dx = childCenter[0] - parentCenter[0];
-    const dy = childCenter[1] - parentCenter[1];
-    horizontal = Math.abs(dy) >= Math.abs(dx);
-    sign = (horizontal ? dy : dx) >= 0 ? 1 : -1;
-    const ow = bx1 - bx0 + 1;
-    const oh = by1 - by0 + 1;
-    U = horizontal ? ow : oh;
-    V = horizontal ? oh : ow;
-    const idx = horizontal ? (u, v) => (by0 + v) * rw + bx0 + u : (u, v) => (by0 + u) * rw + bx0 + v;
-
-    // Cost: difference between the photos + ink + closeness to the edges
-    const cost = new Float32Array(U * V);
-    const MARGIN = 12;
-    for (let u = 0; u < U; u++) {
-      let first = -1,
-        last = -1;
-      for (let v = 0; v < V; v++) {
-        if (both[idx(u, v)]) {
-          if (first < 0) first = v;
-          last = v;
-        }
-      }
-      for (let v = 0; v < V; v++) {
-        const i = idx(u, v);
-        let k;
-        if (both[i]) {
-          const lE = lumAt(e, i * 4);
-          const lC = lumAt(c, i * 4);
-          k = Math.abs(lE - lC) * 1.5 + Math.max(0, 215 - Math.min(lE, lC)) * 0.6;
-          if (v - first < MARGIN || last - v < MARGIN) k += 180;
-        } else {
-          k = 700;
-        }
-        cost[u * V + v] = k;
-      }
-    }
-    // Dynamic programming (cheapest path, steps of ±1)
-    const acc = new Float32Array(U * V);
-    const back = new Int8Array(U * V);
-    acc.set(cost.subarray(0, V), 0);
-    for (let u = 1; u < U; u++) {
-      const pr = (u - 1) * V;
-      const cr = u * V;
-      for (let v = 0; v < V; v++) {
-        let bestV = acc[pr + v],
-          step = 0;
-        if (v > 0 && acc[pr + v - 1] < bestV) {
-          bestV = acc[pr + v - 1];
-          step = -1;
-        }
-        if (v < V - 1 && acc[pr + v + 1] < bestV) {
-          bestV = acc[pr + v + 1];
-          step = 1;
-        }
-        acc[cr + v] = bestV + cost[cr + v];
-        back[cr + v] = step;
-      }
-    }
-    seam = new Int32Array(U);
-    let v = 0;
-    let bestEnd = Infinity;
-    const lr = (U - 1) * V;
-    for (let t = 0; t < V; t++)
-      if (acc[lr + t] < bestEnd) {
-        bestEnd = acc[lr + t];
-        v = t;
-      }
-    for (let u = U - 1; u >= 0; u--) {
-      seam[u] = v;
-      v += back[u * V + v];
-    }
-  }
-
-  // Blending
-  const F = 7;
+  const FEATHER = 7; // px on each side of the seam
   for (let y = 0; y < rh; y++) {
     for (let x = 0; x < rw; x++) {
       const i = y * rw + x;
       const p = i * 4;
       const ca = c[p + 3];
       if (ca === 0) continue;
-      if (both[i]) {
-        const u = horizontal ? x - bx0 : y - by0;
-        const v = horizontal ? y - by0 : x - bx0;
-        const s = (v - seam[u]) * sign;
-        const w = Math.max(0, Math.min(1, 0.5 + s / (2 * F)));
+      if (overlap?.both[i]) {
+        const w = Math.max(0, Math.min(1, 0.5 + fromSeam(x, y) / (2 * FEATHER)));
         e[p] = e[p] + (c[p] - e[p]) * w;
         e[p + 1] = e[p + 1] + (c[p + 1] - e[p + 1]) * w;
         e[p + 2] = e[p + 2] + (c[p + 2] - e[p + 2]) * w;
@@ -404,18 +404,11 @@ function renderGroup(canvases, order, G, parent) {
     maxY = -Infinity;
   for (const n of order) {
     const im = canvases[n];
-    for (const [x, y] of [
-      [0, 0],
-      [im.width, 0],
-      [im.width, im.height],
-      [0, im.height],
-    ]) {
-      const [X, Y] = S.apply(G[n], x, y);
-      minX = Math.min(minX, X);
-      maxX = Math.max(maxX, X);
-      minY = Math.min(minY, Y);
-      maxY = Math.max(maxY, Y);
-    }
+    const b = boundsOf(im.width, im.height, (x, y) => S.apply(G[n], x, y));
+    minX = Math.min(minX, b.x0);
+    minY = Math.min(minY, b.y0);
+    maxX = Math.max(maxX, b.x1);
+    maxY = Math.max(maxY, b.y1);
   }
   const k = fitScale(maxX - minX, maxY - minY);
   const W = Math.ceil((maxX - minX) * k);

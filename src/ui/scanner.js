@@ -203,7 +203,7 @@ function close(result) {
  * Opens the scanner for a page.
  * @returns {Promise<import('../document/pages.js').Page|null>} null if discarded
  */
-export function openScanner(page, { subtitle = '', detected = true, startAt = 'crop' } = {}) {
+export function openScanner(page, { subtitle = '', detected = true } = {}) {
   // Enter on a corner: like Avanti, but only when the crop step is idle
   editor ||= new CropEditor(els.crop, { onConfirm: () => session?.step === 'crop' && els.busy.hidden && goEnhance() });
   return new Promise((resolve) => {
@@ -214,6 +214,6 @@ export function openScanner(page, { subtitle = '', detected = true, startAt = 'c
       : 'Bordi non trovati: trascina gli angoli sullo scontrino';
     show(root, true);
     document.body.classList.add('modal-open');
-    showCrop().then(() => startAt === 'enhance' && goEnhance());
+    showCrop();
   });
 }

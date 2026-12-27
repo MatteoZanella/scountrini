@@ -166,12 +166,10 @@ function degToDMS(deg) {
 export function buildExif(f) {
   const ifd0 = [];
   if (f.description) ifd0.push(asciiEntry(0x010e, f.description));
-  if (f.make) ifd0.push(asciiEntry(0x010f, f.make));
   if (f.model) ifd0.push(asciiEntry(0x0110, f.model));
   if (f.software) ifd0.push(asciiEntry(0x0131, f.software));
   if (f.modifyDate) ifd0.push(asciiEntry(0x0132, f.modifyDate));
   if (f.artist) ifd0.push(asciiEntry(0x013b, f.artist));
-  if (f.copyright) ifd0.push(asciiEntry(0x8298, f.copyright));
   if (f.title) ifd0.push(xpEntry(0x9c9b, f.title));
   if (f.comment) ifd0.push(xpEntry(0x9c9c, f.comment));
   if (f.artist) ifd0.push(xpEntry(0x9c9d, f.artist));
@@ -192,7 +190,6 @@ export function buildExif(f) {
     b.set(u, 8);
     exif.push(undefinedEntry(0x9286, b));
   }
-  if (f.imageUniqueId) exif.push(asciiEntry(0xa420, f.imageUniqueId.padEnd(32, '0').slice(0, 32)));
 
   let gps = null;
   if (f.gps && isFinite(f.gps.lat) && isFinite(f.gps.lon)) {
