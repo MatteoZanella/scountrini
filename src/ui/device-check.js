@@ -44,11 +44,16 @@ async function runFolderCheck(dest) {
 
 function accountCheck() {
   const account = getAccount();
-  if (!account) return { state: 'todo', title: 'Accesso Microsoft', detail: 'Non hai effettuato l’accesso' };
+  if (!account)
+    return {
+      state: 'todo',
+      title: 'Accesso Microsoft',
+      detail: 'Non hai effettuato l’accesso',
+    };
   if (uploadQueue.authBlocked) {
     return {
       state: 'warn',
-      title: 'Accesso Microsoft scaduto',
+      title: 'Accesso scaduto',
       detail: 'Gli scontrini restano in coda finché non accedi di nuovo',
       action: { label: 'Accedi', run: () => reauthenticate() },
     };
@@ -57,18 +62,18 @@ function accountCheck() {
 }
 
 function folderItem(dest, rerender) {
-  if (!dest) return { state: 'todo', title: 'Cartella OneDrive', detail: 'Nessuna cartella collegata' };
-  if (!getAccount()) return { state: 'info', title: 'Cartella OneDrive', detail: 'Accedi per verificarla' };
+  if (!dest) return { state: 'todo', title: 'Archivio', detail: 'Nessuna cartella collegata' };
+  if (!getAccount()) return { state: 'info', title: 'Archivio', detail: 'Accedi per verificare la cartella' };
   const verify = { label: 'Verifica', run: async () => (await runFolderCheck(dest), rerender()) };
   const current = folderCheck.key === destKey(dest) ? folderCheck : { state: 'unknown' };
   switch (current.state) {
     case 'ok':
-      return { state: 'ok', title: 'Cartella OneDrive', detail: current.detail };
+      return { state: 'ok', title: 'Archivio', detail: current.detail };
     case 'fail': {
       const askAccess = current.denied && dest.kind === 'share';
       return {
         state: 'warn',
-        title: 'Cartella non accessibile',
+        title: 'Archivio non accessibile',
         detail: current.detail,
         action: askAccess
           ? { label: 'Chiedi accesso', run: () => showAccessRequest({ shareUrl: dest.shareUrl }) }
@@ -76,12 +81,12 @@ function folderItem(dest, rerender) {
       };
     }
     case 'checking':
-      return { state: 'busy', title: 'Cartella OneDrive', detail: 'Verifico il permesso di scrittura…' };
+      return { state: 'busy', title: 'Archivio', detail: 'Verifico il permesso di scrittura…' };
     default:
       return {
         state: 'info',
-        title: 'Cartella OneDrive',
-        detail: current.detail || 'Non ancora verificata',
+        title: 'Archivio',
+        detail: current.detail || 'Cartella non ancora verificata',
         action: verify,
       };
   }
@@ -132,14 +137,14 @@ function browserCheck() {
 async function storageCheck(rerender) {
   if (!canPersist()) return null;
   if (await isProtected()) {
-    return { state: 'ok', title: 'Archivio protetto', detail: 'Il browser non cancella gli scontrini in coda' };
+    return { state: 'ok', title: 'Memoria protetta', detail: 'Il browser non cancella gli scontrini in coda' };
   }
   const denied = (await persistenceState()) === 'denied';
   return {
     state: 'warn',
-    title: 'Archivio non protetto',
+    title: 'Memoria non protetta',
     detail: denied
-      ? 'Permesso negato: abilitare dalle impostazioni del sito'
+      ? 'Consenti il salvataggio dei dati nelle impostazioni del sito'
       : 'Il browser potrebbe cancellare gli scontrini in coda',
     action: {
       label: denied ? 'Come fare' : 'Proteggi',

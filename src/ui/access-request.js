@@ -27,9 +27,7 @@ export async function showAccessRequest({ shareUrl } = {}) {
           {},
           'Apri la cartella su OneDrive e tocca ',
           h('b', {}, 'Richiedi accesso'),
-          ': OneDrive avvisa il proprietario, che approva la richiesta. Poi torna qui e tocca di nuovo ',
-          h('i', {}, 'Accedi'),
-          '.',
+          '. Quando il proprietario approva la richiesta, torna qui e riprova.',
         )
       : h('p', {}, 'Chiedi a chi gestisce la cartella di condividerla con il tuo indirizzo.'),
     shareUrl

@@ -49,14 +49,14 @@ export async function showNameConflict(job) {
     h(
       'p',
       {},
-      'Su OneDrive c’è già un file con lo stesso nome (stessa data, ora ed esercente), ma il contenuto è diverso. È lo stesso scontrino?',
+      'I due file hanno lo stesso nome ma immagini diverse. Mostrano lo stesso scontrino?',
     ),
     h(
       'div.conflict-images',
       {},
       figure(
         conflict.blob,
-        'Già su OneDrive',
+        'Già nell’archivio',
         conflict.webUrl && h('a.link', { href: conflict.webUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Apri'),
       ),
       figure(job.blob, 'Da caricare'),
@@ -68,7 +68,7 @@ export async function showNameConflict(job) {
       job.meta ? h('button.btn.block', { value: 'edit' }, icon('edit'), 'No, correggi i dati') : null,
       h('button.btn.block', { value: 'copy' }, icon('upload'), 'No, caricalo come copia'),
     ),
-    h('p.note', {}, `Il file già presente su OneDrive non viene mai sostituito né modificato.`),
+    h('p.note', {}, `Il file nell’archivio resterà invariato.`),
   );
   const pending = openDialog({ title: 'Nome già usato', body, ok: null, cancel: 'Decido dopo' });
   $('#dialog-cancel').focus(); // a stray Enter must not skip the upload

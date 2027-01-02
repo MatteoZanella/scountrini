@@ -57,7 +57,7 @@ export function showPersistenceHelp() {
         ]
       : [['Installa l’app e aprila dall’icona'], ['Tocca di nuovo ', b('Proteggi')]];
   const body = h('ol.persistence-steps', {}, ...steps.map((parts) => h('li', {}, h('span', {}, ...parts))));
-  return openDialog({ title: 'Consenti l’archivio protetto', body, ok: 'Ok', cancel: null });
+  return openDialog({ title: 'Proteggi i file in coda', body, ok: 'Ok', cancel: null });
 }
 
 /**
@@ -67,7 +67,7 @@ export function showPersistenceHelp() {
 export async function protectStorage() {
   const started = performance.now();
   if ((await requestPersistence()) && (await isProtected())) {
-    toast('Archivio protetto', { type: 'success' });
+    toast('Memoria protetta', { type: 'success' });
     return true;
   }
   // A remembered refusal answers at once, without showing anything
@@ -82,8 +82,8 @@ export async function offerStorageProtection() {
   if (settings.get('storageOffered') || !(await canAskUser())) return;
   settings.set('storageOffered', true);
   const ok = await confirmDialog({
-    title: 'Consenti l’ archiviazione',
-    body: 'Con l’archiviazione attiva, gli scontrini sono protetti finché non sono caricati.',
+    title: 'Proteggi i file in coda',
+    body: 'Consenti a Scountrini di conservare su questo dispositivo gli scontrini in attesa di caricamento.',
     ok: 'Abilita',
     cancel: 'Non ora',
   });

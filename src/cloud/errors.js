@@ -24,7 +24,7 @@ export class GraphError extends Error {
 /** The file name is taken by a file with a different image: the user decides. */
 export class NameTakenError extends Error {
   constructor(existing) {
-    super('Su OneDrive c’è già uno scontrino con stessa data, ora ed esercente, ma un’immagine diversa');
+    super('Nell’archivio c’è già un file con lo stesso nome ma un’immagine diversa.');
     this.name = 'NameTakenError';
     this.existing = existing; // { id, name, webUrl, blob }
   }

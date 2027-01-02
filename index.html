@@ -199,30 +199,19 @@
                 <h2>Collega la cartella</h2>
               </div>
               <div class="step-body">
-                <div id="setup-config-error" class="callout danger" hidden>
-                  App non ancora configurata: manca il Client ID Microsoft (variabile
-                  <code>VITE_MS_CLIENT_ID</code>, vedi il README).
-                </div>
+                <div id="setup-config-error" class="callout danger" hidden>Accesso a OneDrive non disponibile.</div>
                 <p class="muted">
                   <span id="setup-intro-invite" hidden
-                    >La cartella è già pronta. Tocca <b>Accedi</b>: si aprirà una pagina Microsoft dove fare il login
-                    con la tua email personale, anche Gmail.</span
+                    >Accedi con l’indirizzo con cui il gruppo ha condiviso la cartella.</span
                   >
                   <span id="setup-intro-manual"
-                    >Incolla il link della cartella di archiviazione che hai ricevuto, poi tocca <b>Accedi</b>: si
-                    aprirà una pagina Microsoft dove fare il login con la tua email personale, anche Gmail.</span
+                    >Incolla il link di una cartella OneDrive oppure l’invito del gruppo.</span
                   >
                 </p>
                 <label class="field" id="setup-share-field">
                   <span class="label">Link della cartella condivisa</span>
                   <span class="input-row">
-                    <input
-                      id="setup-share"
-                      type="url"
-                      inputmode="url"
-                      placeholder="https://1drv.ms/f/…"
-                      autocomplete="off"
-                    />
+                    <input id="setup-share" type="url" inputmode="url" placeholder="https://…" autocomplete="off" />
                     <button
                       class="btn icon-only"
                       id="btn-paste-share"
@@ -402,11 +391,7 @@
           </div>
           <ul class="log-list" id="log-list"></ul>
           <p class="log-note muted" id="log-note">
-            <svg><use href="#i-cloud-check" /></svg
-            ><span
-              >Gli scontrini con la spunta sono al sicuro su OneDrive: puoi eliminare le foto dalla galleria del
-              telefono.</span
-            >
+            <svg><use href="#i-cloud-check" /></svg><span>La spunta indica che lo scontrino è nell’archivio.</span>
           </p>
           <button class="link" id="btn-clear-done" type="button" hidden>Rimuovi i caricati dal registro</button>
         </section>
@@ -441,7 +426,7 @@
           </div>
 
           <div class="card">
-            <h2 class="card-title">Cartella OneDrive</h2>
+            <h2 class="card-title">Archivio</h2>
             <div class="kv" id="s-target"></div>
             <div class="action-list">
               <button class="action-row" id="btn-invite" type="button">
@@ -449,8 +434,7 @@
                 <span
                   ><b>Invita qualcuno</b
                   ><small
-                    >Link all’app con la cartella già impostata. Con “Persone specifiche” aggiungi anche il suo
-                    indirizzo in OneDrive.</small
+                    >Prima di inviare l’invito, dai ai capi il permesso di modificare la cartella dell’archivio.</small
                   ></span
                 ><svg class="chevron" aria-hidden="true"><use href="#i-right" /></svg>
               </button>
@@ -544,19 +528,18 @@
               <dl class="faq">
                 <dt>“Non hai accesso a questa cartella”</dt>
                 <dd>
-                  La cartella non è condivisa con l’account con cui hai fatto l’accesso (sezione <i>Account</i>). Tocca
-                  <i>Richiedi accesso su OneDrive</i>, oppure <i>Cambia account</i> se è condivisa con un altro tuo
-                  indirizzo.
+                  Verifica l’indirizzo in <i>Account</i>. Chiedi al proprietario di condividere la cartella con
+                  quell’indirizzo e di consentire le modifiche.
                 </dd>
                 <dt>“Accesso scaduto”</dt>
-                <dd>Tocca <i>Accedi</i>: Microsoft chiede ogni tanto di confermare. La coda non si perde.</dd>
+                <dd>Tocca <i>Accedi</i> per riprendere i caricamenti in coda.</dd>
                 <dt>Non carica</dt>
                 <dd>
                   I caricamenti avvengono solo con l’app aperta. Controlla la connessione e l’opzione
                   <i>Carica solo con Wi‑Fi</i>, poi apri il <i>Registro</i> e tocca <i>Riprova ora</i>.
                 </dd>
                 <dt>Nome o cartella sbagliati</dt>
-                <dd>Correggili direttamente su OneDrive: l’app serve solo a fotografare e archiviare.</dd>
+                <dd>Apri la cartella dell’archivio e rinomina o sposta il file.</dd>
                 <dt>Cambio telefono</dt>
                 <dd>
                   Prima controlla che nel <i>Registro</i> sia tutto caricato. Sul nuovo telefono apri di nuovo il link
@@ -567,7 +550,7 @@
           </div>
 
           <div class="card">
-            <h2 class="card-title">Archivio sul dispositivo</h2>
+            <h2 class="card-title">Memoria del dispositivo</h2>
             <div class="kv" id="s-storage"></div>
           </div>
 
