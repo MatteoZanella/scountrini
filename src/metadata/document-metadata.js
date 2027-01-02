@@ -3,7 +3,7 @@
 
 import { CONFIG } from '../config.js';
 import { formatDateIT, toExifDate, toExifOffset, toLocalISOString, parseISODate } from '../core/dates.js';
-import { brancaLabel } from '../core/branche.js';
+import { sectionLabel } from '../core/sections.js';
 import { buildExif } from './exif.js';
 import { buildXmp } from './xmp.js';
 import { muxJpeg, muxWebp } from './containers.js';
@@ -34,7 +34,7 @@ function describeDocument(d) {
   const title = `Scontrino ${d.merchant} del ${formatDateIT(d.date)}${d.time ? ` alle ${d.time}` : ''}`;
   const description = [
     title,
-    `Branca: ${brancaLabel(d.branca)}`,
+    `Branca: ${sectionLabel(d.branca)}`,
     `Anno associativo: ${d.year}`,
     d.amount ? `Importo: € ${d.amount}` : null,
     `Caricato da: ${d.userName}`,
@@ -52,13 +52,13 @@ function buildMetadata(d) {
   // Without a printed time use noon: it keeps the date right in any time zone
   const [hh, mm] = d.time ? d.time.split(':').map(Number) : [12, 0];
   const purchaseAt = new Date(purchase.getFullYear(), purchase.getMonth(), purchase.getDate(), hh, mm, 0);
-  const keywords = ['scontrino', brancaLabel(d.branca), d.year, d.merchant].filter(Boolean);
+  const keywords = ['scontrino', sectionLabel(d.branca), d.year, d.merchant].filter(Boolean);
   const software = `${CONFIG.appName} ${CONFIG.version}`;
 
   const exif = buildExif({
     description,
     title,
-    subject: `Scontrino ${brancaLabel(d.branca)} ${d.year}`,
+    subject: `Scontrino ${sectionLabel(d.branca)} ${d.year}`,
     comment: description,
     keywords: keywords.join('; '),
     artist: d.userName,
@@ -86,7 +86,7 @@ function buildMetadata(d) {
       DataOperazione: d.time ? `${d.date} ${d.time}` : d.date,
       Esercente: d.merchant,
       Importo: d.amount ? `€ ${d.amount}` : '',
-      Branca: brancaLabel(d.branca),
+      Branca: sectionLabel(d.branca),
       AnnoAssociativo: d.year,
       Compilatore: d.userName,
       AccountMicrosoft: d.account || '',

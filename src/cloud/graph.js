@@ -37,6 +37,8 @@ async function request(path, { method = 'GET', body, headers = {} } = {}) {
       continue;
     }
     if (res.status === 401) throw new AuthRequiredError();
+    if (method === 'PUT' && res.status === 202)
+      throw new GraphError(202, '', 'OneDrive non ha completato il caricamento. Riprova tra poco.');
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new GraphError(res.status, err.error?.code, err.error?.message);
@@ -208,7 +210,7 @@ export async function uploadFile(destination, { folders, fileName, blob, mime },
 /** File content through the item's pre-authenticated, CORS-enabled download URL. */
 async function download(item) {
   try {
-    const res = await fetch(item['@microsoft.graph.downloadUrl']);
+    const res = await fetch(item['@microsoft.graph.downloadUrl'], { cache: 'no-store' });
     if (!res.ok) throw new GraphError(res.status, '', `Download non riuscito (${res.status})`);
     return new Uint8Array(await res.arrayBuffer());
   } catch (e) {
@@ -247,4 +249,100 @@ async function putFile(itemPath, blob, mime) {
     if (res.status === 200 || res.status === 201) return res.json();
   }
   throw new Error('Upload incompleto');
+}
+
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/**
+ * Replaces a file only if it is still the version we read; if it is not, fails
+ * with 412. An upload session, and not a simple PUT, because it is the request
+ * Microsoft documents `If-Match` for.
+ */
+async function replaceFile(itemUrl, eTag, bytes) {
+  const session = await request(`${itemUrl}/createUploadSession`, {
+    method: 'POST',
+    headers: { 'If-Match': eTag },
+    body: { item: { '@microsoft.graph.conflictBehavior': 'replace' } },
+  });
+  let res;
+  try {
+    // The upload URL is pre-authenticated: no Authorization header allowed.
+    res = await fetch(session.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Range': `bytes 0-${bytes.length - 1}/${bytes.length}` },
+      body: bytes,
+    });
+  } catch {
+    throw new OfflineError();
+  }
+  if (res.status !== 200 && res.status !== 201) {
+    fetch(session.uploadUrl, { method: 'DELETE' }).catch(() => {});
+    throw new GraphError(res.status, '', 'OneDrive non ha completato il salvataggio delle spese. Riprova tra poco.');
+  }
+  return res.json();
+}
+
+const orNull = (promise) =>
+  promise.catch((e) => {
+    if (e.status === 404) return null;
+    throw e;
+  });
+
+/** Applies `edit` to the latest version of a year's workbook, again if someone saves it meanwhile. */
+export async function updateWorkbook({ driveId, itemId }, year, edit) {
+  if (!/^\d{4}-\d{4}$/.test(year)) throw new Error('Anno associativo non valido.');
+  const folderId = await ensureFolder(driveId, itemId, year);
+  const name = `Spese ${year}.xlsx`;
+  const root = '/drives/' + driveId + '/items/';
+  const path = root + folderId + ':/' + encodeURIComponent(name);
+  // The shared pointer prevents a second device from creating a new workbook
+  // after a rename. Only follow IDs inside this year's folder.
+  const pointerPath = root + folderId + ':/Scountrini-spese.json';
+  const create = (url, body, type) =>
+    request(url + ':/content?@microsoft.graph.conflictBehavior=fail', {
+      method: 'PUT',
+      body,
+      headers: { 'Content-Type': type, 'If-None-Match': '*' },
+    });
+  const missing = () => {
+    throw new Error(
+      `Riporta il file delle spese nella cartella ${year} e riprova. Se è stato eliminato, ripristinalo dal cestino di OneDrive.`,
+    );
+  };
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const pointer = await orNull(request(pointerPath));
+    let file;
+    if (pointer) {
+      if (!pointer.size || pointer.size > 1024)
+        throw new Error('Controlla il file Scountrini-spese.json nella cartella dell’anno.');
+      const raw = new TextDecoder().decode(await download(pointer));
+      let id;
+      try {
+        id = JSON.parse(raw)?.id;
+      } catch {
+        /* invalid reference */
+      }
+      if (typeof id !== 'string' || !/^[-a-zA-Z0-9_!]+$/.test(id))
+        throw new Error('Ripristina il file Scountrini-spese.json dalla cronologia di OneDrive.');
+      file = await orNull(request(root + encodeURIComponent(id)));
+      if (!file || file.parentReference?.id !== folderId || !file.name?.toLowerCase().endsWith('.xlsx')) missing();
+    } else file = await orNull(request(path));
+    if (file && !file.eTag) throw new Error('Versione del file Excel non disponibile.');
+    const bytes = edit(file ? await download(file) : null);
+    try {
+      const saved = !bytes
+        ? file
+        : file
+          ? await replaceFile(root + file.id, file.eTag, bytes)
+          : await create(path, bytes, XLSX);
+      if (!saved?.id || !saved.webUrl)
+        throw new Error('OneDrive non ha confermato il salvataggio delle spese. Riprova tra poco.');
+      if (!pointer)
+        await create(pointerPath, new TextEncoder().encode(JSON.stringify({ id: saved.id })), 'application/json');
+      return saved.webUrl;
+    } catch (e) {
+      if (![409, 412].includes(e.status)) throw e;
+    }
+  }
+  throw new Error('Il file delle spese è in uso. Riprova tra poco.');
 }

@@ -20,7 +20,7 @@ export const CONFIG = {
   // `code` names the OneDrive folder and goes in file names (no "/" allowed
   // there); `label` is the official abbreviation shown in the app; `name` is
   // read by screen readers.
-  branche: [
+  sections: [
     { code: 'LC', label: 'L/C', name: 'Lupetti e Coccinelle' },
     { code: 'EG', label: 'E/G', name: 'Esploratori e Guide' },
     { code: 'RS', label: 'R/S', name: 'Rover e Scolte' },

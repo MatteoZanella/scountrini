@@ -19,7 +19,7 @@ async function encode(composite) {
  * @param {import('./compose.js').Composite} p.composite
  * @param {number} p.pageCount           photos and PDF files it was made from
  * @param {string} p.composition         see describeComposition
- * @param {{date:string, time?:string, merchant:string, branca:string, year?:string, amount?:string, notes?:string}} p.form
+ * @param {{date:string, time?:string, merchant:string, branca:string, year?:string, amount:string, recordedBy?:string, notes?:string}} p.form
  * @param {{userName:string, account?:string, device:string}} p.author
  * @param {{lat:number, lon:number}|null} p.gps
  */
@@ -44,8 +44,9 @@ export async function archiveDocument({ composite, pageCount, composition, form,
     merchant: form.merchant.trim(),
     branca: form.branca,
     year,
-    amount: form.amount || '',
+    amount: form.amount,
     notes: form.notes?.trim() || '',
+    recordedBy: form.recordedBy?.trim() || author.userName,
     userName: author.userName,
     account: author.account,
     device: author.device,
@@ -72,7 +73,8 @@ export async function archiveDocument({ composite, pageCount, composition, form,
     merchant: form.merchant.trim(),
     branca: form.branca,
     year,
-    amount: form.amount || '',
+    amount: form.amount,
+    ledger: { status: 'pending' }, // to record in the workbook once uploaded
     width: canvas.width,
     height: canvas.height,
     meta: info, // kept to rewrite the metadata if the user corrects the data later
@@ -96,6 +98,7 @@ export async function resolveNameConflict(job, choice, changes = {}) {
       fileName: conflict.name,
       webUrl: conflict.webUrl,
       remoteId: conflict.id,
+      archive: conflict.archive,
       blob: null,
       conflict: null,
       lastError: '',

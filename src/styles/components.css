@@ -201,19 +201,37 @@ dialog input {
   display: none;
 }
 
-.ocr-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+/* Small star beside a label: the value was read from the receipt */
+.ocr-mark svg {
+  width: 12px;
+  height: 12px;
+  margin-left: 5px;
+  vertical-align: -1px;
   color: var(--accent);
-  font-weight: 600;
-}
-
-.ocr-tag svg {
-  width: 13px;
-  height: 13px;
   fill: currentColor;
   stroke: none;
+}
+
+/* The amount is what matters most: larger, with the currency inside the field */
+.amount-input {
+  position: relative;
+}
+
+.field .amount-input input {
+  min-height: 56px;
+  padding-right: 44px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.amount-input > span {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 1.25rem;
+  color: var(--text-2);
 }
 
 /* ---------- Segmented control ---------- */
@@ -265,21 +283,21 @@ dialog input {
     var(--shadow);
 }
 
-/* Branch selector: each branch shows its colour as a dot; the selected one is
+/* Branch selector: each section shows its colour as a dot; the selected one is
    tinted and ringed. The name is always the label, colour is only a cue. */
 /* Always three per row on a six-column grid: the last row (Gruppo, CDG)
    starts one column in, so it sits centred under the first */
-.seg.branches {
+.seg.sections {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
-.seg.branches button:nth-child(3n + 1):nth-last-child(2) {
+.seg.sections button:nth-child(3n + 1):nth-last-child(2) {
   grid-column: 2 / span 2;
 }
 
-.seg.branches button {
-  --branch: var(--accent);
+.seg.sections button {
+  --section: var(--accent);
   grid-column: span 2;
   min-width: 0;
   padding: 0 6px;
@@ -289,34 +307,34 @@ dialog input {
   gap: 6px;
 }
 
-.seg.branches button::before {
+.seg.sections button::before {
   content: '';
   flex: none;
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--branch);
-  box-shadow: 0 0 0 1px var(--branch-ring);
+  background: var(--section);
+  box-shadow: 0 0 0 1px var(--section-ring);
 }
 
-.seg.branches button[data-value='LC'] {
-  --branch: var(--lc);
+.seg.sections button[data-value='LC'] {
+  --section: var(--lc);
 }
 
-.seg.branches button[data-value='EG'] {
-  --branch: var(--eg);
+.seg.sections button[data-value='EG'] {
+  --section: var(--eg);
 }
 
-.seg.branches button[data-value='RG'],
-.seg.branches button[data-value='RS'] {
-  --branch: var(--rs);
+.seg.sections button[data-value='RG'],
+.seg.sections button[data-value='RS'] {
+  --section: var(--rs);
 }
 
-.seg.branches button.on {
+.seg.sections button.on {
   color: var(--text);
-  background: color-mix(in srgb, var(--branch) 20%, var(--surface));
+  background: color-mix(in srgb, var(--section) 20%, var(--surface));
   box-shadow:
-    inset 0 0 0 2px color-mix(in srgb, var(--branch) 55%, var(--text)),
+    inset 0 0 0 2px color-mix(in srgb, var(--section) 55%, var(--text)),
     var(--shadow);
 }
 
@@ -872,12 +890,12 @@ dialog input {
 
 /* Very narrow screens: a smaller colour dot keeps "Gruppo" whole at large text sizes */
 @media (max-width: 359px) {
-  .seg.branches button {
+  .seg.sections button {
     gap: 4px;
     padding: 0 4px;
   }
 
-  .seg.branches button::before {
+  .seg.sections button::before {
     width: 9px;
     height: 9px;
   }

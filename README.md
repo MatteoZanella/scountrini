@@ -220,3 +220,13 @@ All dependencies come from npm and are pinned in `package-lock.json`: nothing th
 - **WebP on Safari**: Safari cannot encode WebP from a canvas, so a WebAssembly encoder is loaded on demand. If that fails too, the app falls back to JPEG (same metadata).
 - **Resolution**: photos are capped at 4000 px on the long side and the final image at 16 Mpx / 16 000 px per side (iOS canvas and WebP limits). Receipt text stays sharp.
 - **Work/school accounts**: if the folder lives in a OneDrive for Business, external people must be invited as guests of the tenant. The app signs in through the organization in the folder link (`contoso-my.sharepoint.com` → `contoso.onmicrosoft.com`), so guests get an account that can reach the folder. If the organization blocks user consent, one of its admins must approve the app once.
+
+## Excel reporting
+
+The workbook is a list to check the saved expenses, not the official accounts: no income, balances or refunds. Every receipt queues a row, added after its upload. The app creates `Spese YYYY-YYYY.xlsx` inside the corresponding year folder, with one worksheet per section code. The receipt stays under year/section. The workbook inherits archive permissions. No second invitation or sign-in is needed.
+
+Updates read and write the workbook using Microsoft Graph. The upload session uses If-Match and retries on conflicts. A locked workbook (423) stays queued. Only a completed upload counts as success.
+
+Scountrini-spese.json in the year folder holds the workbook ID so other devices can follow a rename. Keep the two files together. Moving or deleting the workbook pauses updates until it is restored to the year folder. On the first write without this reference, the app looks up the standard workbook name. Restore that name first if you renamed an older file.
+
+Each section has one Excel table with a positive amount per receipt. Keep the original headings, sheet names and two hidden IDs used for duplicate detection. Leave the Excel totals row off. Scountrini extends the table by one row when necessary and stops if that would overwrite data. It does not import rows from outside the table or convert older accounting workbooks.

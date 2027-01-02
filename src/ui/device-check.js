@@ -3,6 +3,7 @@
 
 import { formatDateTimeIT } from '../core/dates.js';
 import { isFirefoxAndroid, isIOS, isStandalone } from '../core/device.js';
+import { isFinished } from '../core/job-status.js';
 import { jobs } from '../storage/db.js';
 import { getAccount, reauthenticate } from '../cloud/auth.js';
 import { verifyDestination } from '../cloud/graph.js';
@@ -158,7 +159,7 @@ async function storageCheck(rerender) {
 
 async function uploadsCheck() {
   const all = await jobs.all();
-  const waiting = all.filter((j) => j.status !== 'done');
+  const waiting = all.filter((j) => !isFinished(j));
   const lastDone = Math.max(0, ...all.filter((j) => j.uploadedAt).map((j) => j.uploadedAt));
   const last = lastDone ? `Ultimo caricamento: ${formatDateTimeIT(lastDone)}` : 'Nessun caricamento ancora';
   const stale = waiting.filter((j) => Date.now() - j.createdAt > STALE_MS).length;

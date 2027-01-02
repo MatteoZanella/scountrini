@@ -4,7 +4,7 @@
 
 import { CONFIG } from '../../config.js';
 import { settings } from '../../core/settings.js';
-import { brancaOptions } from '../../core/branche.js';
+import { sectionOptions } from '../../core/sections.js';
 import { isIOS, isStandalone } from '../../core/device.js';
 import { getAccount, isAuthConfigured, login, takeLoginError } from '../../cloud/auth.js';
 import { resolveOwnFolder, resolveShareLink } from '../../cloud/graph.js';
@@ -56,7 +56,7 @@ const fromInvite = () => !destination.get() && !manualEntry && isValidShareUrl(p
 
 let onComplete = () => {};
 
-const brancaControl = segmented($('#setup-branca'), brancaOptions(), {
+const sectionControl = segmented($('#setup-branca'), sectionOptions(), {
   onChange: (v) => settings.set('branca', v),
 });
 
@@ -125,7 +125,7 @@ export function renderSetup() {
 
   setStep(els.stepProfile, account && dest ? 'active' : 'locked');
   if (!els.name.value) els.name.value = settings.get('userName') || account?.name || '';
-  brancaControl.set(settings.get('branca'));
+  sectionControl.set(settings.get('branca'));
 }
 
 const failToLink = (e) =>

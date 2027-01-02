@@ -1,7 +1,8 @@
 // "Registro": what has been saved on this device and whether it reached OneDrive.
 
 import { formatDateIT, formatDateTimeIT } from '../../core/dates.js';
-import { brancaLabel } from '../../core/branche.js';
+import { sectionLabel } from '../../core/sections.js';
+import { isFinished, jobStatus } from '../../core/job-status.js';
 import { jobs } from '../../storage/db.js';
 import { uploadQueue } from '../../cloud/upload-queue.js';
 import { destination } from '../../cloud/destination.js';
@@ -15,7 +16,6 @@ const els = {
   retryAll: $('#btn-retry-all'),
   filter: $('#log-filter'),
   clearDone: $('#btn-clear-done'),
-  note: $('#log-note'),
 };
 
 let filter = 'all';
@@ -31,7 +31,7 @@ const STATUS = {
 
 export function summarize(list) {
   const s = { pending: 0, uploading: 0, done: 0, error: 0, conflict: 0 };
-  for (const j of list) s[j.status] = (s[j.status] || 0) + 1;
+  for (const j of list) s[jobStatus(j)]++;
   return s;
 }
 
@@ -44,11 +44,12 @@ function download(job) {
 
 async function remove(job) {
   const notUploaded = job.status !== 'done';
+  let body = 'Il file resta nell’archivio: viene tolto solo da questo elenco.';
+  if (notUploaded) body = 'Il file non è ancora nell’archivio: eliminandolo andrà perso.';
+  else if (!isFinished(job)) body += ' La spesa non è ancora nel file Excel. Se lo rimuovi, dovrai registrarla a mano.';
   const ok = await confirmDialog({
     title: notUploaded ? 'Eliminare uno scontrino non caricato?' : 'Rimuovere dal registro?',
-    body: notUploaded
-      ? 'Il file non è ancora su OneDrive: eliminandolo andrà perso.'
-      : 'Il file resta su OneDrive: viene tolto solo da questo elenco.',
+    body,
     ok: notUploaded ? 'Elimina' : 'Rimuovi',
     danger: notUploaded,
   });
@@ -58,7 +59,10 @@ async function remove(job) {
   render();
 }
 
-/** The one action that matters for this status, if any. */
+const externalLink = (href, label) =>
+  h('a.link', { href, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), label);
+
+/** The one action that matters for this status, if any, or where to find what was saved. */
 function primaryAction(job) {
   if (job.status === 'conflict') {
     const review = async () => {
@@ -73,35 +77,38 @@ function primaryAction(job) {
     const ask = () => showAccessRequest({ shareUrl: destination.get().shareUrl });
     return h('button.btn.small', { type: 'button', onclick: ask }, icon('user'), 'Chiedi accesso');
   }
-  if (job.webUrl) {
-    return h(
-      'a.link',
-      { href: job.webUrl, target: '_blank', rel: 'noopener noreferrer' },
-      icon('external'),
-      'Apri su OneDrive',
-    );
-  }
-  return null;
+  const links = [
+    job.webUrl ? externalLink(job.webUrl, 'Scontrino') : null,
+    job.ledger?.url ? externalLink(job.ledger.url, 'Spese') : null,
+  ].filter(Boolean);
+  return links.length ? links : null;
 }
 
 function statusText(job) {
-  if (job.status === 'done') return `Caricato il ${formatDateTimeIT(job.uploadedAt)}`;
+  if (job.status === 'done') {
+    const archived = 'Scontrino in archivio. ';
+    if (job.ledger?.status === 'pending')
+      return `${archived}Da aggiungere alle spese${job.ledger.lastError ? `: ${job.ledger.lastError}` : ''}`;
+    if (job.ledger?.status === 'error') return `${archived}Non ancora tra le spese: ${job.ledger.lastError}`;
+    return `${job.ledger ? 'Registrato' : 'Archiviato'} il ${formatDateTimeIT(job.uploadedAt)}`;
+  }
   if (job.status === 'uploading') return 'Caricamento in corso…';
-  if (job.status === 'pending') return 'In coda: parte appena c’è connessione';
+  if (job.status === 'pending') return 'In attesa di caricamento';
   return job.lastError || STATUS[job.status]?.label || '';
 }
 
 function item(job) {
-  const st = STATUS[job.status] || STATUS.pending;
+  const status = jobStatus(job);
+  const st = STATUS[status];
   const thumb = job.thumb ? URL.createObjectURL(job.thumb) : null;
   if (thumb) thumbUrls.push(thumb);
   const title = job.merchant || 'Documento';
-  const meta = [formatDateIT(job.date), brancaLabel(job.branca), job.amount && `€ ${job.amount}`].filter(Boolean);
+  const meta = [formatDateIT(job.date), sectionLabel(job.branca), job.amount && `${job.amount} €`].filter(Boolean);
   const action = primaryAction(job);
 
   return h(
     'li.log-item',
-    { dataset: { status: job.status } },
+    { dataset: { status } },
     h(
       'button.log-thumb',
       {
@@ -135,7 +142,7 @@ function item(job) {
             'button.icon-btn',
             {
               type: 'button',
-              'aria-label': `Togli ${title} dal registro (resta su OneDrive)`,
+              'aria-label': `Togli ${title} dal registro`,
               title: 'Togli dal registro',
               onclick: () => remove(job),
             },
@@ -157,7 +164,7 @@ export async function render() {
   const counts = { all: all.length, todo: all.length - s.done, done: s.done };
   for (const b of els.filter.children) b.querySelector('.count').textContent = String(counts[b.dataset.filter]);
   show(els.retryAll, s.pending + s.error > 0);
-  const shown = all.filter((j) => filter === 'all' || (filter === 'done' ? j.status === 'done' : j.status !== 'done'));
+  const shown = all.filter((j) => filter === 'all' || (filter === 'done') === isFinished(j));
   els.list.replaceChildren(
     ...(shown.length
       ? shown.map(item)
@@ -165,12 +172,11 @@ export async function render() {
           h(
             'li.log-empty',
             {},
-            filter === 'todo' ? 'Tutto caricato' : 'Nessuno scontrino salvato su questo dispositivo',
+            filter === 'todo' ? 'Niente in attesa' : 'Qui trovi quello che registri da questo dispositivo',
           ),
         ]),
   );
   show(els.clearDone, s.done > 0);
-  show(els.note, s.done > 0);
 }
 
 export function initLog() {
@@ -191,12 +197,12 @@ export function initLog() {
   });
   els.clearDone.addEventListener('click', async () => {
     const ok = await confirmDialog({
-      title: 'Rimuovere i caricati dal registro?',
-      body: 'I file restano su OneDrive.',
+      title: 'Svuotare i completati?',
+      body: 'Spariscono solo da questo elenco: scontrini e spese restano dove sono.',
       ok: 'Rimuovi',
     });
     if (!ok) return;
-    for (const j of await jobs.all()) if (j.status === 'done') await jobs.delete(j.id);
+    for (const j of await jobs.all()) if (isFinished(j)) await jobs.delete(j.id);
     uploadQueue.notifyChanged();
     render();
   });

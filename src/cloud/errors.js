@@ -59,6 +59,7 @@ export function describeError(e, { account } = {}) {
         : 'Permesso negato: la cartella deve essere condivisa con te con permesso di modifica';
     }
     if (e.status === 404) return 'Cartella non trovata: è stata spostata o non è più condivisa?';
+    if (e.status === 423) return 'Il file è in uso. Scountrini riproverà tra poco.';
     if (e.status === 507) return 'Spazio OneDrive esaurito';
     return `${e.message} (${e.status})`;
   }

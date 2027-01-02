@@ -256,7 +256,7 @@
                 </label>
                 <div class="field">
                   <span class="label">La tua branca quest’anno</span>
-                  <div class="seg wrap branches" id="setup-branca" aria-label="Branca" role="radiogroup"></div>
+                  <div class="seg wrap sections" id="setup-branca" aria-label="Branca" role="radiogroup"></div>
                 </div>
                 <button class="btn primary" id="btn-setup-done" type="button">Inizia</button>
               </div>
@@ -296,12 +296,12 @@
             <div class="card">
               <div class="card-head">
                 <h2>Foto <span class="count" id="page-count"></span></h2>
-                <button class="link danger" id="btn-discard" type="button">Annulla documento</button>
+                <button class="link danger" id="btn-discard" type="button">Annulla</button>
               </div>
               <div class="pages" id="pages"></div>
             </div>
 
-            <div class="card preview-card">
+            <div class="card preview-card" id="preview-card">
               <button class="preview" id="preview" type="button" aria-label="Apri anteprima">
                 <img id="preview-img" alt="Anteprima del documento" />
                 <div class="preview-busy" id="preview-busy" hidden>
@@ -312,61 +312,85 @@
             </div>
 
             <form class="card form" id="doc-form" autocomplete="off" novalidate>
-              <div class="field-row">
-                <label class="field">
-                  <span class="label">Data dell’operazione</span>
-                  <input type="date" id="f-date" required />
-                </label>
-                <label class="field field-time">
-                  <span class="label">Ora</span>
-                  <input type="time" id="f-time" />
-                </label>
-              </div>
-              <small class="hint field-hint" id="date-hint"></small>
               <label class="field">
-                <span class="label">Esercente</span>
+                <span class="label"
+                  >Importo<span
+                    class="ocr-mark"
+                    id="amount-mark"
+                    role="img"
+                    aria-label="Letto dallo scontrino"
+                    title="Letto dallo scontrino"
+                    hidden
+                    ><svg aria-hidden="true"><use href="#i-sparkle" /></svg></span
+                ></span>
+                <span class="amount-input">
+                  <input id="f-amount" inputmode="decimal" placeholder="0,00" maxlength="12" required />
+                  <span aria-hidden="true">€</span>
+                </span>
+              </label>
+              <label class="field">
+                <span class="label"
+                  >Esercente<span
+                    class="ocr-mark"
+                    id="merchant-mark"
+                    role="img"
+                    aria-label="Letto dallo scontrino"
+                    title="Letto dallo scontrino"
+                    hidden
+                    ><svg aria-hidden="true"><use href="#i-sparkle" /></svg></span
+                ></span>
                 <input
                   id="f-merchant"
                   autocomplete="off"
-                  placeholder="es. Lidl, Cadoro, Pesavento"
                   enterkeyhint="done"
                   autocapitalize="words"
+                  placeholder="es. Lidl, Cadoro, Pesavento"
                   maxlength="60"
                   required
                 />
-                <small class="hint" id="merchant-hint"></small>
+              </label>
+              <label class="field">
+                <span class="label">Descrizione <span class="muted">(facoltativa)</span></span>
+                <input id="f-notes" maxlength="300" placeholder="es. viveri per l’uscita di reparto" />
+              </label>
+              <label class="field">
+                <span class="label"
+                  >Data<span
+                    class="ocr-mark"
+                    id="date-mark"
+                    role="img"
+                    aria-label="Letto dallo scontrino"
+                    title="Letto dallo scontrino"
+                    hidden
+                    ><svg aria-hidden="true"><use href="#i-sparkle" /></svg></span
+                ></span>
+                <input type="date" id="f-date" required />
               </label>
               <div class="field">
                 <span class="label">Branca</span>
-                <div class="seg wrap branches" id="f-branca" aria-label="Branca" role="radiogroup"></div>
+                <div class="seg wrap sections" id="f-branca" aria-label="Branca" role="radiogroup"></div>
               </div>
-              <label class="field">
-                <span class="label">Anno associativo</span>
-                <select id="f-year"></select>
-                <small class="hint dest-path" id="dest-path"></small>
-              </label>
               <details class="disclosure" id="more-details">
-                <summary>Altri dettagli <span class="muted">(facoltativi)</span></summary>
+                <summary>Altri dettagli</summary>
                 <label class="field">
-                  <span class="label">Importo (€)</span>
-                  <input id="f-amount" inputmode="decimal" placeholder="0,00" maxlength="12" />
-                  <small class="hint" id="amount-hint"></small>
+                  <span class="label">Ora dello scontrino</span>
+                  <input type="time" id="f-time" />
                 </label>
                 <label class="field">
-                  <span class="label">Note</span>
-                  <textarea
-                    id="f-notes"
-                    rows="2"
-                    maxlength="300"
-                    placeholder="es. spesa per uscita di reparto"
-                  ></textarea>
+                  <span class="label">Anno associativo</span>
+                  <select id="f-year"></select>
+                  <small class="hint dest-path" id="dest-path"></small>
+                </label>
+                <label class="field">
+                  <span class="label">Registrato da</span>
+                  <input id="f-recordedBy" maxlength="80" autocomplete="off" />
                 </label>
               </details>
             </form>
 
             <div class="savebar">
               <button class="btn primary xl block" id="btn-save" type="button">
-                <svg><use href="#i-upload" /></svg>Salva e carica
+                <svg><use href="#i-upload" /></svg><span id="btn-save-label">Salva e carica</span>
               </button>
             </div>
           </div>
@@ -384,16 +408,13 @@
             <button type="button" data-filter="all" class="on" aria-pressed="true">
               Tutti <span class="count"></span>
             </button>
-            <button type="button" data-filter="todo" aria-pressed="false">
-              Da caricare <span class="count"></span>
+            <button type="button" data-filter="todo" aria-pressed="false">In attesa <span class="count"></span></button>
+            <button type="button" data-filter="done" aria-pressed="false">
+              Completati <span class="count"></span>
             </button>
-            <button type="button" data-filter="done" aria-pressed="false">Caricati <span class="count"></span></button>
           </div>
           <ul class="log-list" id="log-list"></ul>
-          <p class="log-note muted" id="log-note">
-            <svg><use href="#i-cloud-check" /></svg><span>La spunta indica che lo scontrino è nell’archivio.</span>
-          </p>
-          <button class="link" id="btn-clear-done" type="button" hidden>Rimuovi i caricati dal registro</button>
+          <button class="link" id="btn-clear-done" type="button" hidden>Svuota i completati</button>
         </section>
 
         <!-- ============ IMPOSTAZIONI ============ -->
@@ -421,7 +442,7 @@
             </label>
             <div class="field">
               <span class="label">Branca predefinita</span>
-              <div class="seg wrap branches" id="s-branca" aria-label="Branca predefinita" role="radiogroup"></div>
+              <div class="seg wrap sections" id="s-branca" aria-label="Branca predefinita" role="radiogroup"></div>
             </div>
           </div>
 
@@ -438,6 +459,20 @@
                 <span><b>Cambia archivio</b><small>Usa un’altra cartella di OneDrive</small></span
                 ><svg class="chevron" aria-hidden="true"><use href="#i-right" /></svg>
               </button>
+            </div>
+          </div>
+
+          <div class="card" id="s-accounting-card">
+            <h2 class="card-title">Spese <small>Excel</small></h2>
+            <p id="s-ledger-empty">
+              Qui troverai il link al file Excel dopo aver registrato uno scontrino in questo archivio da questo
+              dispositivo.
+            </p>
+            <div class="action-list" id="s-ledger" hidden>
+              <a class="action-row" id="s-open-ledger" target="_blank" rel="noopener noreferrer">
+                <svg aria-hidden="true"><use href="#i-external" /></svg>
+                <span><b>Apri le spese</b><small id="s-ledger-year"></small></span>
+              </a>
             </div>
           </div>
 
@@ -551,6 +586,8 @@
                 </dd>
                 <dt>Nome o cartella sbagliati</dt>
                 <dd>Apri la cartella dell’archivio e rinomina o sposta il file.</dd>
+                <dt>Come correggo un importo?</dt>
+                <dd>Apri il foglio della branca e correggi la cifra nella colonna Importo.</dd>
                 <dt>Cambio telefono</dt>
                 <dd>
                   Prima controlla che nel <i>Registro</i> sia tutto caricato. Sul nuovo telefono apri di nuovo il link

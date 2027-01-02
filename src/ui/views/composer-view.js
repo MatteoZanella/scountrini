@@ -8,7 +8,7 @@ import { LIMITS } from '../../config.js';
 import { associativeYear, formatDateIT, toISODate, yearOptions, parseISODate } from '../../core/dates.js';
 import { debounce, normalizeAmount } from '../../core/format.js';
 import { settings } from '../../core/settings.js';
-import { brancaOptions } from '../../core/branche.js';
+import { sectionOptions } from '../../core/sections.js';
 import { draft } from '../../storage/db.js';
 import { getAccount } from '../../cloud/auth.js';
 import { destination } from '../../cloud/destination.js';
@@ -41,15 +41,14 @@ const els = {
   composeInfo: $('#compose-info'),
   date: $('#f-date'),
   time: $('#f-time'),
-  dateHint: $('#date-hint'),
   merchant: $('#f-merchant'),
-  merchantHint: $('#merchant-hint'),
   year: $('#f-year'),
   destPath: $('#dest-path'),
+  recordedBy: $('#f-recordedBy'),
   amount: $('#f-amount'),
-  amountHint: $('#amount-hint'),
   notes: $('#f-notes'),
   save: $('#btn-save'),
+  saveLabel: $('#btn-save-label'),
 };
 
 const freshForm = () => ({
@@ -58,6 +57,7 @@ const freshForm = () => ({
   merchant: '',
   branca: settings.get('branca') || '',
   year: 'auto',
+  recordedBy: settings.get('userName') || '',
   amount: '',
   notes: '',
   touched: {},
@@ -108,7 +108,7 @@ async function restoreDraft() {
 // --------------------------------------------------------------------------
 // Rendering
 // --------------------------------------------------------------------------
-const brancaControl = segmented($('#f-branca'), brancaOptions(), {
+const sectionControl = segmented($('#f-branca'), sectionOptions(), {
   onChange: (v) => {
     state.form.branca = v;
     settings.set('branca', v); // remembered until the user changes it
@@ -190,16 +190,18 @@ function renderDerived() {
   const dest = destination.get();
   const path = [dest?.name || 'scontrini', year, f.branca || '…'].join(' › ');
   els.destPath.replaceChildren(icon('folder'), h('span', {}, path));
-  setHint(els.dateHint, '', state.suggestions.date && state.suggestions.date === f.date);
-  setHint(els.merchantHint, '', state.suggestions.merchant && state.suggestions.merchant === f.merchant);
-  setHint(els.amountHint, '', state.suggestions.total && state.suggestions.total === f.amount);
+  const read = state.suggestions;
+  const marks = { date: read.date === f.date, merchant: read.merchant === f.merchant, amount: read.total === f.amount };
+  for (const [name, fromReceipt] of Object.entries(marks)) show($(`#${name}-mark`), fromReceipt);
+
+  const amount = validAmount();
+  els.saveLabel.textContent = amount ? `Registra ${amount} €` : 'Registra';
 }
 
-function setHint(el, text, fromOcr) {
-  el.replaceChildren(
-    ...(text ? [h('span', {}, text)] : []),
-    ...(fromOcr ? [h('span.ocr-tag', {}, icon('sparkle'), 'letto dallo scontrino')] : []),
-  );
+/** The amount as "12,34", or null if it is missing, zero or not a number. */
+function validAmount() {
+  const amount = normalizeAmount(state.form.amount);
+  return amount && Number(amount.replace(',', '.')) > 0 ? amount : null;
 }
 
 function renderForm() {
@@ -209,7 +211,8 @@ function renderForm() {
   els.merchant.value = f.merchant;
   els.amount.value = f.amount;
   els.notes.value = f.notes;
-  brancaControl.set(f.branca);
+  els.recordedBy.value = f.recordedBy;
+  sectionControl.set(f.branca);
   renderYearOptions();
   renderDerived();
 }
@@ -218,6 +221,7 @@ function renderAll() {
   const has = state.pages.length > 0;
   show(els.empty, !has);
   show(els.editor, has);
+  show($('#preview-card'), state.pages.length > 1); // one photo is already shown by its tile
   renderPages();
   renderForm();
 }
@@ -315,7 +319,7 @@ function applySuggestions() {
   if (s.date && !f.touched.date) f.date = s.date;
   if (s.time && !f.touched.time && !f.time) f.time = s.time;
   if (s.merchant && !f.touched.merchant && !f.merchant) f.merchant = s.merchant;
-  if (s.total && !f.touched.amount && !f.amount) f.amount = s.total;
+  if (s.total && !f.touched.amount) f.amount = s.total;
   persist();
   renderForm();
 }
@@ -504,11 +508,11 @@ function bindField(name, event) {
 function validate() {
   const f = state.form;
   const errors = [];
-  if (!parseISODate(f.date)) errors.push([els.date, 'Inserisci la data dell’operazione']);
-  if (!f.merchant.trim()) errors.push([els.merchant, 'Scrivi l’esercente (es. Lidl): serve per riconoscere il file']);
+  if (!parseISODate(f.date)) errors.push([els.date, 'Inserisci la data dello scontrino']);
+  if (!validAmount()) errors.push([els.amount, 'Inserisci l’importo']);
+  if (!f.merchant.trim()) errors.push([els.merchant, 'Inserisci il nome dell’esercente']);
   if (!f.branca) errors.push([$('#f-branca'), 'Scegli la branca']);
-  if (f.amount && !normalizeAmount(f.amount)) errors.push([els.amount, 'Importo non valido (es. 12,50)']);
-  if (!destination.get()) errors.push([null, 'Configura prima la cartella OneDrive nelle impostazioni']);
+  if (!destination.get()) errors.push([null, 'Collega prima l’archivio nelle impostazioni']);
   return errors;
 }
 
@@ -523,29 +527,30 @@ async function save() {
     return;
   }
   const f = state.form;
+  const account = getAccount();
+  const author = {
+    userName: settings.get('userName') || account?.name || 'Sconosciuto',
+    account: account?.username,
+    device: settings.get('deviceName') || 'Dispositivo',
+  };
   try {
     await withBusy('Creo il file…', async (msg) => {
       const composite = await ensureComposite();
       if (!composite) throw new Error('Anteprima non disponibile');
       msg('Salvo sul telefono…');
-      const account = getAccount();
       return archiveDocument({
         composite,
         pageCount: state.pages.length,
         composition: describeComposition(state.pages, composite),
-        form: { ...f, year: currentYear(), amount: f.amount ? normalizeAmount(f.amount) : '' },
-        author: {
-          userName: settings.get('userName') || account?.name || 'Sconosciuto',
-          account: account?.username,
-          device: settings.get('deviceName') || 'Dispositivo',
-        },
+        form: { ...f, year: currentYear(), amount: validAmount() },
+        author,
         gps: settings.get('saveLocation') ? state.gps || state.pages.find((p) => p.exif?.gps)?.exif.gps || null : null,
       });
     });
     settings.rememberMerchant(f.merchant, state.suggestions.vat);
     resetDocument();
     toast(
-      navigator.onLine ? 'Salvato. Caricamento in corso…' : `Salvato sul telefono: verrà caricato appena torna la rete`,
+      navigator.onLine ? 'Salvato. Lo trovi nel Registro.' : 'Salvato sul telefono. Riapri l’app quando torna la rete.',
       {
         type: 'success',
         timeout: 4500,
@@ -572,6 +577,7 @@ export function initComposer() {
   bindField('year', 'change');
   bindField('amount', 'input');
   bindField('notes', 'input');
+  bindField('recordedBy', 'input');
   els.date.addEventListener('change', renderYearOptions);
   els.amount.addEventListener('blur', () => {
     const n = normalizeAmount(els.amount.value);
@@ -585,7 +591,7 @@ export function initComposer() {
     const ok = await confirmDialog({
       title: 'Annullare il documento?',
       body: 'Le foto e i PDF di questo documento verranno scartati.',
-      ok: 'Annulla documento',
+      ok: 'Sì, annulla',
       cancel: 'Continua',
       danger: true,
     });
@@ -604,6 +610,7 @@ export function initComposer() {
 
 /** Refreshes things that depend on settings/destination (called on view enter). */
 export function refreshComposer() {
+  if (!state.form.touched.recordedBy) state.form.recordedBy = settings.get('userName') || '';
   if (!state.pages.length) state.form.branca = settings.get('branca') || state.form.branca;
   renderForm();
 }

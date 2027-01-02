@@ -1,6 +1,6 @@
 /*
  * Design tokens. Palette from the AGESCI coordinated-image manual (2016):
- * Viola AGESCI #462678 (+ #211638, #6B478D), branch colours #FDC500 / #21A067 /
+ * Viola AGESCI #462678 (+ #211638, #6B478D), section colours #FDC500 / #21A067 /
  * #E74030, secondary sand #E5D6C7 / #ECE9E6 and lavender #AEB0D9.
  * Every text/background pair below is ≥ 4.5:1 and every control boundary
  * ≥ 3:1 (WCAG 2.2 AA 1.4.3 / 1.4.11), in both themes.
@@ -29,11 +29,11 @@
   --on-accent: #ffffff;
   --focus: #462678;
 
-  /* Branches (decorative: always paired with the branch name) */
+  /* Sections (decorative: always paired with the section name) */
   --lc: #fdc500;
   --eg: #21a067;
   --rs: #e74030;
-  --branch-ring: rgb(30 26 41 / 35%);
+  --section-ring: rgb(30 26 41 / 35%);
 
   /* Status */
   --danger: #b3261e;
@@ -87,7 +87,7 @@
   --accent-soft: #33284a;
   --on-accent: #211638;
   --focus: #c4b2ec;
-  --branch-ring: rgb(255 255 255 / 25%);
+  --section-ring: rgb(255 255 255 / 25%);
   --danger: #ff8a7a;
   --danger-soft: #3e1f1b;
   --warn: #f2b84b;
@@ -114,7 +114,7 @@
     --accent-soft: #33284a;
     --on-accent: #211638;
     --focus: #c4b2ec;
-    --branch-ring: rgb(255 255 255 / 25%);
+    --section-ring: rgb(255 255 255 / 25%);
     --danger: #ff8a7a;
     --danger-soft: #3e1f1b;
     --warn: #f2b84b;

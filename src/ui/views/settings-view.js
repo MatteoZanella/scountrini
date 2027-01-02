@@ -4,7 +4,8 @@
 import { CONFIG } from '../../config.js';
 import { formatBytes } from '../../core/format.js';
 import { settings } from '../../core/settings.js';
-import { brancaOptions } from '../../core/branche.js';
+import { isFinished, latestWorkbook } from '../../core/job-status.js';
+import { sectionOptions } from '../../core/sections.js';
 import { jobs, storageEstimate } from '../../storage/db.js';
 import { getAccount, login, logout } from '../../cloud/auth.js';
 import { buildInviteUrl, destination, isValidShareUrl } from '../../cloud/destination.js';
@@ -30,7 +31,7 @@ const els = {
   checkSummary: $('#s-check-summary'),
 };
 
-const brancaControl = segmented($('#s-branca'), brancaOptions(), {
+const sectionControl = segmented($('#s-branca'), sectionOptions(), {
   onChange: (v) => settings.set('branca', v),
 });
 
@@ -93,7 +94,7 @@ export async function renderSettings() {
   renderDeviceCheck(els.checks, els.checkSummary);
   els.name.value = settings.get('userName');
   els.device.value = settings.get('deviceName');
-  brancaControl.set(settings.get('branca'));
+  sectionControl.set(settings.get('branca'));
   els.location.checked = settings.get('saveLocation');
   els.ocr.checked = settings.get('autoOcr');
   els.wifi.checked = settings.get('wifiOnly');
@@ -123,6 +124,15 @@ export async function renderSettings() {
   );
 
   const [est, all] = await Promise.all([storageEstimate(), jobs.all()]);
+  if (destination.get()?.itemId !== dest?.itemId || destination.get()?.driveId !== dest?.driveId) return;
+  const ledger = latestWorkbook(all, dest);
+  show($('#s-ledger'), Boolean(ledger));
+  show($('#s-ledger-empty'), !ledger);
+  if (!ledger) $('#s-open-ledger').removeAttribute('href');
+  if (ledger) {
+    $('#s-open-ledger').href = ledger.ledger.url;
+    $('#s-ledger-year').textContent = ledger.year;
+  }
   const local = all.reduce((s, j) => s + (j.blob?.size || 0), 0);
   els.storage.replaceChildren(
     ...kv([
@@ -159,7 +169,7 @@ export function initSettings() {
     renderSettings();
   });
   $('#btn-logout').addEventListener('click', async () => {
-    const pending = (await jobs.all()).filter((j) => j.status !== 'done').length;
+    const pending = (await jobs.all()).filter((j) => !isFinished(j)).length;
     const ok = await confirmDialog({
       title: 'Uscire dall’account?',
       body: pending

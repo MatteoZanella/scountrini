@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { associativeYear, shortYearLabel, yearOptions, toExifDate, parseISODate } from '../src/core/dates.js';
 import { buildFileName, makeId, sanitizeForFileName, withCounter } from '../src/core/naming.js';
 import { normalizeAmount } from '../src/core/format.js';
-import { brancaLabel, brancaOptions } from '../src/core/branche.js';
+import { sectionLabel, sectionOptions } from '../src/core/sections.js';
 
 describe('associativeYear', () => {
   it('starts on October 1st', () => {
@@ -73,13 +73,13 @@ describe('normalizeAmount', () => {
 
 describe('branche', () => {
   it('shows the official abbreviations while codes stay folder-safe', () => {
-    expect(brancaLabel('LC')).toBe('L/C');
-    expect(brancaLabel('EG')).toBe('E/G');
-    expect(brancaLabel('RS')).toBe('R/S');
-    expect(brancaOptions().every((o) => !o.value.includes('/'))).toBe(true);
+    expect(sectionLabel('LC')).toBe('L/C');
+    expect(sectionLabel('EG')).toBe('E/G');
+    expect(sectionLabel('RS')).toBe('R/S');
+    expect(sectionOptions().every((o) => !o.value.includes('/'))).toBe(true);
   });
 
-  it('gives screen readers the full branch name', () => {
-    expect(brancaOptions().find((o) => o.value === 'RS').ariaLabel).toBe('R/S, Rover e Scolte');
+  it('gives screen readers the full section name', () => {
+    expect(sectionOptions().find((o) => o.value === 'RS').ariaLabel).toBe('R/S, Rover e Scolte');
   });
 });
