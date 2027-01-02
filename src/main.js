@@ -7,7 +7,7 @@ import { guessDeviceName, isFirefox } from './core/device.js';
 import { requestPersistence } from './storage/db.js';
 import { offerStorageProtection } from './ui/storage-protection.js';
 import { initAuth } from './cloud/auth.js';
-import { captureInviteFromUrl } from './cloud/destination.js';
+import { captureInviteFromUrl, destination, pendingLink } from './cloud/destination.js';
 import { uploadQueue } from './cloud/upload-queue.js';
 import { loadOpenCV } from './imaging/opencv.js';
 import { warmUpDetection } from './imaging/corners.js';
@@ -16,6 +16,7 @@ import { registerServiceWorker } from './pwa.js';
 import { applyTheme } from './ui/theme.js';
 import { $, $$, show, toast } from './ui/dom.js';
 import { initStatus, refreshStatus } from './ui/status.js';
+import { applyInvite } from './ui/invite.js';
 import { initSetup, renderSetup, isSetupComplete, resumeSetup } from './ui/views/setup-view.js';
 import { initComposer, refreshComposer } from './ui/views/composer-view.js';
 import { initLog, render as renderLog } from './ui/views/log-view.js';
@@ -107,7 +108,7 @@ async function main() {
   initSetup({ onDone: () => showView(HOME) });
   initComposer();
   initLog();
-  initSettings({ onChangeFolder: () => showView('setup') });
+  initSettings();
   initStatus({ onOpenLog: () => showView('log') });
 
   $('#tabbar').addEventListener('click', (e) => {
@@ -124,6 +125,12 @@ async function main() {
     `#${first}`,
   );
   renderView(first);
+
+  // Before the uploads start: the invite may change where they go
+  if (destination.get() && pendingLink.get()) {
+    await applyInvite();
+    renderView(first);
+  }
 
   uploadQueue.addEventListener('change', () => document.body.dataset.view === 'log' && renderLog());
   await uploadQueue.init();

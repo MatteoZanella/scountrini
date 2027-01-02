@@ -6,6 +6,7 @@ import { clearFolderCache } from './graph.js';
 import { tenantForLink } from './tenant.js';
 
 const KEY = 'scontrini.destination.v1';
+const SIGNED_IN_LINK_KEY = 'scontrini.signedInForInvite.v1';
 const PENDING_LINK_KEY = 'scontrini.pendingInvite.v1';
 const PENDING_OWN_KEY = 'scontrini.pendingOwnFolder.v1';
 const INVITE_PARAM = 'cartella';
@@ -74,7 +75,13 @@ export function captureInviteFromUrl() {
 export const pendingLink = {
   get: () => localStorage.getItem(PENDING_LINK_KEY),
   set: (link) => localStorage.setItem(PENDING_LINK_KEY, link),
-  clear: () => localStorage.removeItem(PENDING_LINK_KEY),
+  clear() {
+    localStorage.removeItem(PENDING_LINK_KEY);
+    localStorage.removeItem(SIGNED_IN_LINK_KEY);
+  },
+  /** The user left to sign in for this folder: not asked a second time on return. */
+  markSignIn: () => localStorage.setItem(SIGNED_IN_LINK_KEY, pendingLink.get()),
+  triedSignIn: () => localStorage.getItem(SIGNED_IN_LINK_KEY) === pendingLink.get(),
 };
 
 /** Path in the user's own OneDrive to use once signed in. */

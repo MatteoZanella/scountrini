@@ -10,6 +10,7 @@ import { getAccount, login, logout } from '../../cloud/auth.js';
 import { buildInviteUrl, destination, isValidShareUrl } from '../../cloud/destination.js';
 import { wifiDetectionSupported } from '../../cloud/upload-queue.js';
 import { renderDeviceCheck, watchDeviceCheck } from '../device-check.js';
+import { askArchive, askInvite } from '../invite.js';
 import { applyTheme } from '../theme.js';
 import { $, h, show, toast, confirmDialog, copyText, segmented } from '../dom.js';
 
@@ -68,7 +69,7 @@ async function shareInvite(shareUrl) {
 async function invite() {
   const dest = destination.get();
   if (!dest) return;
-  if (dest.kind === 'share' && dest.shareUrl) return shareInvite(dest.shareUrl);
+  if (dest.kind !== 'own' && dest.shareUrl) return shareInvite(dest.shareUrl);
   // Own folder: a sharing link is needed for others
   const input = h('input', { type: 'url', placeholder: 'https://1drv.ms/f/…', value: dest.shareUrl || '' });
   const body = h(
@@ -117,7 +118,7 @@ export async function renderSettings() {
   els.account.replaceChildren(
     ...kv([
       ['Nome', account?.name],
-      ['Account', account?.username],
+      ['Microsoft', account?.username],
     ]),
   );
 
@@ -133,7 +134,7 @@ export async function renderSettings() {
   els.about.textContent = `${CONFIG.appName} ${CONFIG.version} · cartelle: ${dest?.name || 'scontrini'}/ANNO/BRANCA`;
 }
 
-export function initSettings({ onChangeFolder }) {
+export function initSettings() {
   const bindText = (el, key) => el.addEventListener('change', () => settings.set(key, el.value.trim()));
   bindText(els.name, 'userName');
   bindText(els.device, 'deviceName');
@@ -143,6 +144,10 @@ export function initSettings({ onChangeFolder }) {
 
   watchDeviceCheck(els.checks, els.checkSummary);
   $('#btn-invite').addEventListener('click', invite);
+  $('#btn-use-invite').addEventListener('click', async () => {
+    await askInvite();
+    renderSettings();
+  });
   $('#btn-copy-account').addEventListener('click', () => {
     const address = getAccount()?.username;
     if (address) copyText(address, { title: 'Il tuo indirizzo', success: 'Indirizzo copiato' });
@@ -150,14 +155,8 @@ export function initSettings({ onChangeFolder }) {
   // Pending uploads stay in the queue and go out with the new account
   $('#btn-switch-account').addEventListener('click', () => login({ tenantId: destination.get()?.tenantId }));
   $('#btn-change-folder').addEventListener('click', async () => {
-    const ok = await confirmDialog({
-      title: 'Cambiare cartella?',
-      body: 'Gli scontrini ancora in coda verranno caricati nella nuova cartella.',
-      ok: 'Cambia',
-    });
-    if (!ok) return;
-    destination.clear();
-    onChangeFolder();
+    await askArchive();
+    renderSettings();
   });
   $('#btn-logout').addEventListener('click', async () => {
     const pending = (await jobs.all()).filter((j) => j.status !== 'done').length;
@@ -169,6 +168,11 @@ export function initSettings({ onChangeFolder }) {
       ok: 'Esci',
       danger: true,
     });
-    if (ok) logout();
+    if (!ok) return;
+    try {
+      await logout();
+    } catch (e) {
+      toast(e.message, { type: 'error' });
+    }
   });
 }

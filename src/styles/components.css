@@ -132,6 +132,14 @@
   margin-bottom: 12px;
 }
 
+.card-title small {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
 .count {
   color: var(--text-3);
   font-weight: 500;
@@ -570,6 +578,61 @@ dialog input {
 .dialog p {
   color: var(--text-2);
   margin-bottom: 10px;
+}
+
+/* What is in use, and what replaces it */
+.switch-preview {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 14px;
+}
+
+.switch-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.switch-item:last-child {
+  border: 2px solid var(--accent);
+}
+
+.switch-item > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
+}
+
+.switch-item b,
+.switch-item small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.switch-item small {
+  color: var(--text-2);
+}
+
+.switch-item small.ok {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+}
+
+.switch-item small.ok svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.dialog .dialog-error {
+  margin: 8px 0 0;
+  color: var(--danger);
 }
 
 /* Numbered steps: a small accent circle per step, aligned with the title */

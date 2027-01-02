@@ -23,6 +23,7 @@ let pca = null;
 let loginError = null;
 
 const ACCOUNT_KEY = 'scontrini.account.v1';
+const PREVIOUS_ACCOUNT_KEY = 'scontrini.previousAccount.v1';
 /** sessionStorage flag: the silent sign-in was tried in this session. */
 const SILENT_KEY = 'scontrini.silentSignIn';
 
@@ -43,6 +44,7 @@ const remembered = {
   },
 };
 
+const isSame = (a, b) => a.username === b.username && a.tenantId === b.tenantId;
 const describe = (a) => ({ name: a.name || a.username, username: a.username, tenantId: a.tenantId });
 
 /** Absolute URL of the app root: must be registered as SPA redirect URI. */
@@ -80,8 +82,9 @@ export async function initAuth() {
     if (!(e instanceof InteractionRequiredAuthError)) loginError = e;
   }
   if (!pca.getActiveAccount()) {
-    const [first] = pca.getAllAccounts();
-    if (first) pca.setActiveAccount(first);
+    const known = remembered.get();
+    const account = pca.getAllAccounts().find((a) => !known || isSame(a, known));
+    if (account) pca.setActiveAccount(account);
   }
   const active = pca.getActiveAccount();
   if (active) remembered.set(describe(active));
@@ -144,6 +147,28 @@ export function takeLoginError() {
 export function login({ tenantId } = {}) {
   return pca.loginRedirect({ scopes: CONFIG.scopes, prompt: 'select_account', authority: authorityFor(tenantId) });
 }
+
+/**
+ * Checking another folder can need another account: the one in use is kept
+ * aside meanwhile, and comes back if the folder is not changed in the end.
+ */
+export const previousAccount = {
+  keep() {
+    const account = getAccount();
+    if (account && !localStorage.getItem(PREVIOUS_ACCOUNT_KEY)) {
+      localStorage.setItem(PREVIOUS_ACCOUNT_KEY, JSON.stringify(account));
+    }
+  },
+  forget: () => localStorage.removeItem(PREVIOUS_ACCOUNT_KEY),
+  restore() {
+    const account = JSON.parse(localStorage.getItem(PREVIOUS_ACCOUNT_KEY) || 'null');
+    previousAccount.forget();
+    if (!account || isSame(account, getAccount())) return;
+    // If its session is gone, the app asks to sign in again as that account
+    pca.setActiveAccount(pca.getAllAccounts().find((a) => isSame(a, account)) || null);
+    remembered.set(account);
+  },
+};
 
 /** Signs the current (or remembered) account in again. */
 export function reauthenticate({ prompt } = {}) {

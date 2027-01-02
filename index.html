@@ -429,6 +429,21 @@
             <h2 class="card-title">Archivio</h2>
             <div class="kv" id="s-target"></div>
             <div class="action-list">
+              <a class="action-row" id="s-open-folder" target="_blank" rel="noopener noreferrer" hidden>
+                <svg aria-hidden="true"><use href="#i-external" /></svg>
+                <span><b>Apri cartella</b></span>
+              </a>
+              <button class="action-row" id="btn-change-folder" type="button">
+                <svg aria-hidden="true"><use href="#i-folder" /></svg>
+                <span><b>Cambia archivio</b><small>Usa un’altra cartella di OneDrive</small></span
+                ><svg class="chevron" aria-hidden="true"><use href="#i-right" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">Inviti</h2>
+            <div class="action-list">
               <button class="action-row" id="btn-invite" type="button">
                 <svg aria-hidden="true"><use href="#i-share" /></svg>
                 <span
@@ -438,13 +453,9 @@
                   ></span
                 ><svg class="chevron" aria-hidden="true"><use href="#i-right" /></svg>
               </button>
-              <a class="action-row" id="s-open-folder" target="_blank" rel="noopener noreferrer" hidden>
-                <svg aria-hidden="true"><use href="#i-external" /></svg>
-                <span><b>Apri in OneDrive</b></span>
-              </a>
-              <button class="action-row" id="btn-change-folder" type="button">
-                <svg aria-hidden="true"><use href="#i-folder" /></svg>
-                <span><b>Cambia cartella</b></span
+              <button class="action-row" id="btn-use-invite" type="button">
+                <svg aria-hidden="true"><use href="#i-paste" /></svg>
+                <span><b>Usa un invito</b><small>Incolla il link ricevuto dal gruppo</small></span
                 ><svg class="chevron" aria-hidden="true"><use href="#i-right" /></svg>
               </button>
             </div>

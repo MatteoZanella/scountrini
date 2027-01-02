@@ -10,6 +10,7 @@ import { getAccount, isAuthConfigured, login, takeLoginError } from '../../cloud
 import { resolveOwnFolder, resolveShareLink } from '../../cloud/graph.js';
 import { tenantForLink } from '../../cloud/tenant.js';
 import {
+  buildInviteUrl,
   destination,
   extractShareUrl,
   isValidShareUrl,
@@ -72,8 +73,13 @@ function doneLine(container, text) {
   container.replaceChildren(h('span.done-check', {}, icon('check')), h('span', {}, text));
 }
 
-/** Link the user must paste into the installed app (iOS loses it on install). */
+/** Folder link typed or received with the invite. */
 const inviteLink = () => pendingLink.get() || els.share.value.trim();
+
+/** What the user must paste into the installed app (iOS loses it on install). */
+function linkToCopy() {
+  return buildInviteUrl(inviteLink());
+}
 
 export function renderSetup() {
   const account = getAccount();
@@ -167,13 +173,14 @@ export function initSetup({ onDone }) {
   onComplete = onDone;
   els.btnSwitch.addEventListener('click', () => signInForFolder(extractShareUrl(els.share.value)));
   $('#btn-copy-invite').addEventListener('click', () =>
-    copyText(inviteLink(), { title: 'Link della cartella', success: 'Link copiato: incollalo nell’app installata' }),
+    copyText(linkToCopy(), { title: 'Link della cartella', success: 'Link copiato: incollalo nell’app installata' }),
   );
   els.btnPaste.addEventListener('click', async () => {
     try {
-      const link = extractShareUrl(await navigator.clipboard.readText());
-      els.share.value = link;
-      if (!isValidShareUrl(link)) toast('Negli appunti non c’è un link OneDrive', { type: 'error' });
+      const text = await navigator.clipboard.readText();
+      const link = extractShareUrl(text);
+      els.share.value = text;
+      if (!isValidShareUrl(link)) toast('Negli appunti non c’è un link di OneDrive', { type: 'error' });
     } catch {
       toast('Non riesco a leggere gli appunti: tieni premuto nel campo e scegli Incolla');
     }
@@ -181,23 +188,27 @@ export function initSetup({ onDone }) {
 
   els.btnOtherLink.addEventListener('click', () => {
     manualEntry = true;
+    pendingLink.clear();
+    els.share.value = '';
     renderSetup();
     els.share.focus();
   });
 
-  $('#btn-link-share').addEventListener('click', () => {
+  $('#btn-link-share').addEventListener('click', async () => {
     if (fromInvite()) return connectShare(pendingLink.get(), { interactive: true });
-    const url = extractShareUrl(els.share.value);
+    const text = els.share.value;
+    const url = extractShareUrl(text);
     els.share.value = url;
     if (!isValidShareUrl(url)) {
-      toast('Incolla un link di condivisione OneDrive valido (https://1drv.ms/… o onedrive.live.com/…)', {
+      toast('Incolla il link di una cartella OneDrive.', {
         type: 'error',
         timeout: 6000,
       });
       els.share.focus();
       return;
     }
-    connectShare(url, { interactive: true });
+    pendingLink.set(url);
+    await connectShare(url, { interactive: true });
   });
 
   els.btnLinkOwn.addEventListener('click', () => {
@@ -235,11 +246,11 @@ export async function resumeSetup() {
     pendingOwnFolder.clear();
     toast(`Accesso non riuscito: ${describeLoginError(loginError)}`, { type: 'error', timeout: 12000 });
   }
+  if (destination.get()) return; // an invite is only offered: see ui/invite.js
   if (!getAccount()) return;
   const own = pendingOwnFolder.get();
   if (own != null) return linkDestination(() => resolveOwnFolder(own), 'Preparo la cartella…');
   const link = pendingLink.get();
   if (!link) return;
-  if (destination.get()?.shareUrl === link) return pendingLink.clear();
   await connectShare(link, { interactive: false });
 }
