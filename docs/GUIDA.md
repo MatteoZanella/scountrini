@@ -59,7 +59,7 @@ Puoi aprirlo toccando **Spese** accanto a una voce nel **Registro**, da *Imposta
 > **Cosa non modificare su Excel e OneDrive**
 > - Puoi aggiungere note o colonne **a lato** della tabella, ma lascia libera la riga subito sotto per i prossimi scontrini.
 > - Non rinominare i fogli o le intestazioni, non attivare la riga dei totali di Excel e non toccare le due colonne nascoste (servono a evitare doppioni).
-> - Nella cartella dell'anno c'è anche `Scountrini-spese.json`: permette a tutti i capi di aggiornare lo stesso file anche se viene rinominato. Non spostarlo e non modificarlo.
+> - Lascia il file Excel nella cartella dell’anno e mantieni il nome originale. Se lo sposti o lo rinomini, al prossimo scontrino Scountrini creerà un nuovo file.
 
 Se uno scontrino è già su OneDrive ma manca nel file Excel, tocca **Riprova** nel Registro invece di ricaricarlo.
 

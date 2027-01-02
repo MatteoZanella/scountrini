@@ -295,50 +295,21 @@ export async function updateWorkbook({ driveId, itemId }, year, edit) {
   const name = `Spese ${year}.xlsx`;
   const root = '/drives/' + driveId + '/items/';
   const path = root + folderId + ':/' + encodeURIComponent(name);
-  // The shared pointer prevents a second device from creating a new workbook
-  // after a rename. Only follow IDs inside this year's folder.
-  const pointerPath = root + folderId + ':/Scountrini-spese.json';
-  const create = (url, body, type) =>
-    request(url + ':/content?@microsoft.graph.conflictBehavior=fail', {
-      method: 'PUT',
-      body,
-      headers: { 'Content-Type': type, 'If-None-Match': '*' },
-    });
-  const missing = () => {
-    throw new Error(
-      `Riporta il file delle spese nella cartella ${year} e riprova. Se è stato eliminato, ripristinalo dal cestino di OneDrive.`,
-    );
-  };
   for (let attempt = 0; attempt < 4; attempt++) {
-    const pointer = await orNull(request(pointerPath));
-    let file;
-    if (pointer) {
-      if (!pointer.size || pointer.size > 1024)
-        throw new Error('Controlla il file Scountrini-spese.json nella cartella dell’anno.');
-      const raw = new TextDecoder().decode(await download(pointer));
-      let id;
-      try {
-        id = JSON.parse(raw)?.id;
-      } catch {
-        /* invalid reference */
-      }
-      if (typeof id !== 'string' || !/^[-a-zA-Z0-9_!]+$/.test(id))
-        throw new Error('Ripristina il file Scountrini-spese.json dalla cronologia di OneDrive.');
-      file = await orNull(request(root + encodeURIComponent(id)));
-      if (!file || file.parentReference?.id !== folderId || !file.name?.toLowerCase().endsWith('.xlsx')) missing();
-    } else file = await orNull(request(path));
+    const file = await orNull(request(path));
     if (file && !file.eTag) throw new Error('Versione del file Excel non disponibile.');
     const bytes = edit(file ? await download(file) : null);
     try {
-      const saved = !bytes
-        ? file
-        : file
-          ? await replaceFile(root + file.id, file.eTag, bytes)
-          : await create(path, bytes, XLSX);
+      if (!bytes) return file.webUrl;
+      const saved = file
+        ? await replaceFile(root + file.id, file.eTag, bytes)
+        : await request(path + ':/content?@microsoft.graph.conflictBehavior=fail', {
+            method: 'PUT',
+            body: bytes,
+            headers: { 'Content-Type': XLSX, 'If-None-Match': '*' },
+          });
       if (!saved?.id || !saved.webUrl)
         throw new Error('OneDrive non ha confermato il salvataggio delle spese. Riprova tra poco.');
-      if (!pointer)
-        await create(pointerPath, new TextEncoder().encode(JSON.stringify({ id: saved.id })), 'application/json');
       return saved.webUrl;
     } catch (e) {
       if (![409, 412].includes(e.status)) throw e;

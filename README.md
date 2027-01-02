@@ -109,7 +109,7 @@ If someone signs in with an account that doesn't have permission on the folder, 
 Each archived receipt queues a row in `Spese YYYY-YYYY.xlsx` inside its associative year folder, with one worksheet per branch (`LC`, `EG`, `RS`, `GRUPPO`, `CDG`). It is a working list to review saved expenses—not official accounting (no income, balances, or refunds). It inherits the folder's sharing permissions, so no extra setup is needed.
 
 * Updates use Microsoft Graph upload sessions with `If-Match` and conflict retries; a locked workbook (`423`) stays queued until free.
-* `Scountrini-spese.json` in the year folder stores the workbook ID so devices keep updating it even if the file is renamed. Keep both files together in the year folder; moving or deleting the workbook pauses updates until restored.
+* Keep the workbook name and location unchanged. If Scountrini cannot find `Spese YYYY-YYYY.xlsx` in the year folder, it creates a new workbook for the next receipt.
 * Each sheet contains one Excel table with a positive amount per receipt and two hidden ID columns for duplicate detection. Keep the original sheet names, headings, and hidden IDs, and leave the Excel totals row off. Scountrini extends the table by one row as needed and stops rather than overwriting data below it.
 
 ---
